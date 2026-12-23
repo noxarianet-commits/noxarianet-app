@@ -11,6 +11,7 @@ import {
 import { ActivityIndicator } from 'react-native-paper';
 
 import type { BalanceTransaction } from '@/api/types';
+import { AppHeader } from '@/components/ui/AppHeader';
 import { AppText } from '@/components/ui/AppText';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
@@ -75,7 +76,7 @@ export default function BalanceHistoryScreen() {
         >
           <MaterialCommunityIcons
             name={meta.icon}
-            size={20}
+            size={17}
             color={
               meta.direction === 'in' ? colors.teal : colors.coralDark
             }
@@ -83,37 +84,54 @@ export default function BalanceHistoryScreen() {
         </View>
 
         <View style={styles.rowCopy}>
-          <AppText variant="titleSmall" numberOfLines={1}>
-            {item.description || meta.label}
-          </AppText>
-          <AppText variant="bodySmall" color={colors.muted} numberOfLines={1}>
+          <View style={styles.rowTop}>
+            <AppText
+              variant="titleSmall"
+              numberOfLines={2}
+              style={styles.rowTitle}
+            >
+              {item.description || meta.label}
+            </AppText>
+
+            <AppText
+              variant="bodyMedium"
+              color={meta.direction === 'in' ? colors.teal : colors.ink}
+              style={styles.amount}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {signed}
+            </AppText>
+          </View>
+
+          <AppText
+            variant="bodySmall"
+            color={colors.muted}
+            numberOfLines={2}
+            style={styles.rowMeta}
+          >
             {formatDate(item.created_at || item.credited_at)}
             {item.reference_id ? ` · ${item.reference_id}` : ''}
           </AppText>
+
           {isPending ? (
-            <AppText variant="labelSmall" color={colors.goldInk}>
+            <AppText variant="labelSmall" color={colors.goldInk} style={styles.rowSub}>
               {String(item.status).toUpperCase()}
             </AppText>
           ) : typeof item.balance_after === 'number' ? (
-            <AppText variant="labelSmall" color={colors.muted}>
+            <AppText variant="labelSmall" color={colors.muted} style={styles.rowSub}>
               Saldo akhir {formatRupiah(item.balance_after)}
             </AppText>
           ) : null}
         </View>
-
-        <AppText
-          variant="bodyMedium"
-          color={meta.direction === 'in' ? colors.teal : colors.ink}
-          style={styles.amount}
-        >
-          {signed}
-        </AppText>
       </View>
     );
   };
 
   return (
     <Screen edges={['top', 'left', 'right']}>
+      <AppHeader title="Riwayat saldo" subtitle="Mutasi transaksi saldo" />
       <FlatList
         data={items}
         keyExtractor={(item) => item.id || item.reference_id}
@@ -135,17 +153,14 @@ export default function BalanceHistoryScreen() {
               void historyQuery.refetch();
               void balanceQuery.refetch();
             }}
-            colors={[colors.coralDark]}
-            tintColor={colors.coralDark}
-            progressBackgroundColor={colors.surface}
+            colors={[colors.coral, colors.teal, colors.gold]}
+            tintColor={colors.coral}
+            progressBackgroundColor="#FFFFFF"
+            progressViewOffset={8}
           />
         }
         ListHeaderComponent={
           <View style={styles.header}>
-            <AppText variant="labelSmall" color={colors.coralDark}>
-              MUTASI SALDO
-            </AppText>
-            <AppText variant="headlineLarge">Riwayat saldo</AppText>
             <View style={styles.balanceBox}>
               <View style={styles.balanceBoxLeft}>
                 <AppText variant="labelSmall" color={colors.muted}>
@@ -159,15 +174,6 @@ export default function BalanceHistoryScreen() {
                   {formatRupiah(balanceQuery.data?.balance ?? 0)}
                 </AppText>
               </View>
-              <AppText
-                variant="bodySmall"
-                color={colors.muted}
-                align="right"
-                style={styles.balanceBoxRight}
-              >
-                Batas saldo{'\n'}
-                {formatRupiah(balanceQuery.data?.balance_limit ?? 0)}
-              </AppText>
             </View>
 
             <FilterChips
@@ -226,32 +232,36 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   header: {
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.md,
-    gap: spacing.base,
+    gap: spacing.sm + 2,
   },
   balanceBox: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: spacing.sm,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 8,
-    padding: spacing.base,
+    borderRadius: 14,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.md,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
   balanceBoxLeft: {
     flex: 1,
     minWidth: 0,
-  },
-  balanceBoxRight: {
-    flexShrink: 0,
+    gap: 1,
   },
   balanceValue: {
     fontFamily: fonts.monoMedium,
-    fontSize: 26,
-    lineHeight: 34,
+    fontSize: 21,
+    lineHeight: 27,
     color: colors.ink,
   },
   filtersScroll: {
@@ -262,19 +272,29 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
+    alignItems: 'flex-start',
+    gap: spacing.sm + 2,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    marginBottom: spacing.sm,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
+    elevation: 1,
   },
   rowIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    marginTop: 1,
   },
   iconIn: {
     backgroundColor: colors.tealSoft,
@@ -285,11 +305,34 @@ const styles = StyleSheet.create({
   rowCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
+    gap: 2,
+  },
+  rowTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  rowTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.ink,
+  },
+  rowMeta: {
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  rowSub: {
+    fontSize: 10,
+    lineHeight: 14,
   },
   amount: {
     fontFamily: fonts.monoMedium,
-    fontSize: 13,
+    fontSize: 12.5,
+    lineHeight: 17,
     textAlign: 'right',
     flexShrink: 0,
   },

@@ -99,7 +99,7 @@ export default function InformationScreen() {
       categoryLabel: 'PENGUMUMAN',
       title: 'Waspada Penipuan & Keamanan Akun',
       content:
-        'Customer Service Noxarianet tidak pernah meminta password, PIN, atau kode OTP akunmu. Hubungi CS resmi hanya melalui nomor WhatsApp terverifikasi.',
+        'Berhati-hati penipuan yang mengatasnamakan Noxarianet. CS Noxarianet tidak pernah meminta PIN atau kode OTP akunmu. Nomor CS resmi Noxarianet hanya 085199605580.',
       isImportant: true,
       date: 'Keamanan',
       actionLabel: 'Pusat Bantuan CS',
@@ -231,18 +231,7 @@ export default function InformationScreen() {
                       </AppText>
                     </View>
 
-                    {isImportant ? (
-                      <View style={styles.importantBadge}>
-                        <MaterialCommunityIcons
-                          name="alert-circle-outline"
-                          size={12}
-                          color={colors.danger}
-                        />
-                        <AppText variant="labelSmall" style={styles.importantText}>
-                          PENTING
-                        </AppText>
-                      </View>
-                    ) : null}
+                    {isImportant ? <View style={styles.importantDot} /> : null}
                   </View>
 
                   {item.date ? (
@@ -272,12 +261,13 @@ export default function InformationScreen() {
                   {item.content}
                 </AppText>
 
-                {/* Action Buttons: Copy Text & Optional Route */}
+                {/* Action Footer: Salin & Link Aksi */}
                 <View style={styles.cardFooter}>
                   <Pressable
                     onPress={() => void handleCopy(item)}
                     accessibilityRole="button"
                     accessibilityLabel="Salin teks informasi"
+                    hitSlop={6}
                     style={({ pressed }) => [
                       styles.copyBtn,
                       copiedId === item.id && styles.copyBtnSuccess,
@@ -287,7 +277,7 @@ export default function InformationScreen() {
                     <MaterialCommunityIcons
                       name={copiedId === item.id ? 'check-circle' : 'content-copy'}
                       size={13}
-                      color={copiedId === item.id ? '#155724' : colors.coralDark}
+                      color={copiedId === item.id ? '#155724' : colors.mutedStrong}
                     />
                     <AppText
                       style={[
@@ -295,7 +285,7 @@ export default function InformationScreen() {
                         copiedId === item.id && styles.copyBtnTextSuccess,
                       ]}
                     >
-                      {copiedId === item.id ? 'Tersalin!' : 'Salin Teks'}
+                      {copiedId === item.id ? 'Tersalin' : 'Salin'}
                     </AppText>
                   </Pressable>
 
@@ -303,6 +293,7 @@ export default function InformationScreen() {
                     <Pressable
                       onPress={() => handleAction(item.actionRoute)}
                       accessibilityRole="button"
+                      hitSlop={6}
                       style={({ pressed }) => [
                         styles.actionButton,
                         pressed && styles.pressed,
@@ -313,7 +304,7 @@ export default function InformationScreen() {
                       </AppText>
                       <MaterialCommunityIcons
                         name="arrow-right"
-                        size={15}
+                        size={14}
                         color={colors.coralDark}
                       />
                     </Pressable>
@@ -351,16 +342,21 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
   },
   card: {
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     padding: spacing.base,
     gap: spacing.sm,
-    backgroundColor: colors.surface,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.line,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
   cardImportant: {
-    borderColor: colors.coralSoft,
-    backgroundColor: '#FAF8FD',
+    borderLeftWidth: 3,
+    borderLeftColor: colors.coral,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -408,32 +404,24 @@ const styles = StyleSheet.create({
   badgeTextTransaction: {
     color: '#1A73E8',
   },
-  importantBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: colors.dangerSoft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-  },
-  importantText: {
-    color: colors.danger,
-    fontSize: 10,
-    fontFamily: fonts.bold,
+  importantDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.coral,
   },
   cardImage: {
     width: '100%',
-    height: 150,
-    borderRadius: radius.sm,
+    aspectRatio: 16 / 9,
+    borderRadius: radius.md,
     backgroundColor: colors.surfaceMuted,
     marginTop: spacing.xxs,
     marginBottom: spacing.xxs,
   },
   cardTitle: {
     fontFamily: fonts.bold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 15.5,
+    lineHeight: 21,
     color: colors.ink,
   },
   cardContent: {
@@ -448,8 +436,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.xs,
     marginTop: spacing.xs,
-    paddingTop: spacing.xs,
-    borderTopWidth: 1,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
   },
   copyBtn: {
@@ -457,20 +445,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     paddingVertical: 5,
-    paddingHorizontal: spacing.sm,
-    backgroundColor: '#F3EEFA',
-    borderWidth: 1,
-    borderColor: '#E1D3F3',
+    paddingHorizontal: spacing.sm + 2,
+    backgroundColor: colors.surfaceMuted,
     borderRadius: radius.pill,
   },
   copyBtnSuccess: {
     backgroundColor: '#E8F5E9',
-    borderColor: '#A5D6A7',
   },
   copyBtnText: {
-    fontFamily: fonts.semiBold,
+    fontFamily: fonts.medium,
     fontSize: 11.5,
-    color: colors.coralDark,
+    color: colors.mutedStrong,
   },
   copyBtnTextSuccess: {
     color: '#155724',
@@ -478,16 +463,14 @@ const styles = StyleSheet.create({
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingVertical: 5,
-    paddingHorizontal: spacing.sm,
-    backgroundColor: colors.coralSoft,
-    borderRadius: radius.pill,
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: spacing.xs,
   },
   actionButtonText: {
-    fontFamily: fonts.semiBold,
+    fontFamily: fonts.bold,
     color: colors.coralDark,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   pressed: {
     opacity: 0.75,

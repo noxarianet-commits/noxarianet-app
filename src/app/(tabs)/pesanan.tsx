@@ -7,7 +7,7 @@ import {
   View,
   type ListRenderItem,
 } from 'react-native';
-import { ActivityIndicator } from 'react-native-paper';
+import { ActivityIndicator, TextInput } from 'react-native-paper';
 
 import type { Order } from '@/api/types';
 import { OrderRow } from '@/components/order/OrderRow';
@@ -15,8 +15,10 @@ import { AppText } from '@/components/ui/AppText';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
 import { FilterChips } from '@/components/ui/Tabs';
+import { TextField } from '@/components/ui/TextField';
 import { TopCurvedHeader } from '@/components/ui/TopCurvedHeader';
 import { useTabBackToHome } from '@/hooks/useBackHandler';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useOrders } from '@/hooks/useOrders';
 import {
   colors,
@@ -29,6 +31,8 @@ import {
 
 export default function OrdersScreen() {
   const [status, setStatus] = useState('ALL');
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 200);
   const ordersQuery = useOrders(status);
 
   useTabBackToHome();
@@ -37,6 +41,26 @@ export default function OrdersScreen() {
     () => ordersQuery.data?.pages.flatMap((page) => page?.data ?? []) ?? [],
     [ordersQuery.data],
   );
+
+  const filteredOrders = useMemo(() => {
+    const q = debouncedSearch.trim().toLowerCase();
+    if (!q) return orders;
+    return orders.filter((order) => {
+      const details = order.account_details || {};
+      const target =
+        details.customer_number ||
+        details.customer_id ||
+        details.user_id ||
+        details.target ||
+        '';
+      return (
+        order.id.toLowerCase().includes(q) ||
+        order.product?.toLowerCase().includes(q) ||
+        order.variant?.toLowerCase().includes(q) ||
+        String(target).toLowerCase().includes(q)
+      );
+    });
+  }, [orders, debouncedSearch]);
 
   const renderItem: ListRenderItem<Order> = ({ item }) => (
     <View style={styles.itemWrapper}>
@@ -67,11 +91,20 @@ export default function OrdersScreen() {
       safeStyle={{ backgroundColor: colors.coral }}
       style={styles.screenBody}
     >
+      <TopCurvedHeader
+        title="Pesanan"
+        badge={`${totalCount} Pesanan`}
+        curved
+        watermarkIcon="receipt-text-outline"
+      />
+
+      <View style={styles.curvedSheet}>
       <FlatList
-        data={orders}
+        data={filteredOrders}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         onEndReachedThreshold={0.45}
         onEndReached={() => {
@@ -85,17 +118,36 @@ export default function OrdersScreen() {
               ordersQuery.isRefetching && !ordersQuery.isFetchingNextPage
             }
             onRefresh={() => void ordersQuery.refetch()}
-            colors={[colors.coralDark]}
-            tintColor={colors.coralDark}
-            progressBackgroundColor={colors.surface}
+            colors={[colors.coral, colors.teal, colors.gold]}
+            tintColor={colors.coral}
+            progressBackgroundColor="#FFFFFF"
+            progressViewOffset={8}
           />
         }
         ListHeaderComponent={
           <View style={styles.headerBlock}>
-            <TopCurvedHeader
-              title="Pesanan"
-              badge={`${totalCount} Pesanan`}
-            />
+            <View style={styles.searchSection}>
+              <TextField
+                placeholder="Cari invoice atau produk…"
+                value={search}
+                onChangeText={setSearch}
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+                left={<TextInput.Icon icon="magnify" color={colors.muted} />}
+                right={
+                  search ? (
+                    <TextInput.Icon
+                      icon="close-circle"
+                      color={colors.muted}
+                      forceTextInputFocus={false}
+                      onPress={() => setSearch('')}
+                      accessibilityLabel="Hapus pencarian"
+                    />
+                  ) : undefined
+                }
+              />
+            </View>
             <View style={styles.filterSection}>
               <FilterChips
                 items={orderStatusFilters}
@@ -119,23 +171,37 @@ export default function OrdersScreen() {
               />
             ) : (
               <EmptyState
-                icon="receipt-text-outline"
+                icon={search.trim() ? 'magnify-close' : 'receipt-text-outline'}
                 title={
-                  status === 'ALL'
-                    ? 'Belum ada pesanan'
-                    : 'Tidak ada pesanan di filter ini'
+                  search.trim()
+                    ? 'Pesanan tidak ditemukan'
+                    : status === 'ALL'
+                      ? 'Belum ada pesanan'
+                      : 'Tidak ada pesanan di filter ini'
                 }
                 description={
-                  status === 'ALL'
-                    ? 'Semua transaksi yang kamu buat akan muncul di sini.'
-                    : 'Coba pilih status lain untuk melihat pesanan lainnya.'
+                  search.trim()
+                    ? `Tidak ada transaksi yang cocok dengan "${search.trim()}".`
+                    : status === 'ALL'
+                      ? 'Semua transaksi yang kamu buat akan muncul di sini.'
+                      : 'Coba pilih status lain untuk melihat pesanan lainnya.'
                 }
-                actionLabel={status === 'ALL' ? 'Mulai belanja' : 'Lihat semua'}
-                onAction={() =>
-                  status === 'ALL'
-                    ? router.push('/(tabs)/katalog')
-                    : setStatus('ALL')
+                actionLabel={
+                  search.trim()
+                    ? 'Hapus pencarian'
+                    : status === 'ALL'
+                      ? 'Mulai belanja'
+                      : 'Lihat semua'
                 }
+                onAction={() => {
+                  if (search.trim()) {
+                    setSearch('');
+                  } else if (status === 'ALL') {
+                    router.push('/(tabs)/katalog');
+                  } else {
+                    setStatus('ALL');
+                  }
+                }}
               />
             )}
           </View>
@@ -145,7 +211,7 @@ export default function OrdersScreen() {
             <View style={styles.footer}>
               <ActivityIndicator color={colors.coralDark} size="small" />
             </View>
-          ) : orders.length && !ordersQuery.hasNextPage ? (
+          ) : filteredOrders.length && !ordersQuery.hasNextPage ? (
             <AppText
               variant="bodySmall"
               color={colors.muted}
@@ -157,6 +223,7 @@ export default function OrdersScreen() {
           ) : undefined
         }
       />
+      </View>
     </Screen>
   );
 }
@@ -164,14 +231,27 @@ export default function OrdersScreen() {
 const styles = StyleSheet.create({
   screenBody: {
     flex: 1,
+    backgroundColor: colors.coral,
+  },
+  curvedSheet: {
+    flex: 1,
     backgroundColor: colors.paper,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    marginTop: -14,
+    overflow: 'hidden',
+    zIndex: 20,
   },
   headerBlock: {
     backgroundColor: colors.paper,
     marginBottom: spacing.xs,
   },
+  searchSection: {
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.md,
+  },
   filterSection: {
-    paddingTop: spacing.sm + 4,
+    paddingTop: spacing.sm + 2,
     paddingBottom: spacing.xs,
     backgroundColor: colors.paper,
   },

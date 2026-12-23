@@ -1,11 +1,11 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import * as Application from 'expo-application';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { AppText } from '@/components/ui/AppText';
+import { CsWarningBanner } from '@/components/ui/CsWarningBanner';
 import { Avatar } from '@/components/ui/Avatar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ListRow } from '@/components/ui/ListRow';
@@ -57,7 +57,7 @@ export default function AccountScreen() {
   const billsEnabled = configQuery.data?.features?.bills !== false;
   const supportUrl = supportWhatsAppUrl(settings);
   const supportNumber = supportWhatsAppNumber(settings);
-  const version = Application.nativeApplicationVersion || '1.0.0';
+  const version = '1.0.1';
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -89,7 +89,11 @@ export default function AccountScreen() {
         style={styles.screenScroll}
         contentContainerStyle={styles.scrollContent}
       >
-        <TopCurvedHeader title="Profil Saya" />
+        <TopCurvedHeader
+          title="Profil Saya"
+          curved
+          watermarkIcon="account-circle-outline"
+        />
 
         <View style={styles.bodyContent}>
           {/* Clean Profile Identity Card */}
@@ -148,9 +152,9 @@ export default function AccountScreen() {
           </View>
         </SurfaceCard>
 
-        {/* Section: Transaksi */}
+        {/* Section: Akun & Aktivitas */}
         <AppText variant="labelSmall" color={colors.muted} style={styles.groupLabel}>
-          TRANSAKSI
+          AKUN & AKTIVITAS
         </AppText>
         <SurfaceCard padded={false} style={styles.groupCard}>
           <View style={styles.groupInner}>
@@ -159,7 +163,6 @@ export default function AccountScreen() {
               title="Pesanan saya"
               description="Status dan bukti semua transaksi"
               onPress={() => router.push('/(tabs)/pesanan')}
-              showDivider={billsEnabled}
             />
             {billsEnabled ? (
               <ListRow
@@ -172,18 +175,8 @@ export default function AccountScreen() {
                     params: { type: 'postpaid' },
                   })
                 }
-                showDivider={false}
               />
             ) : null}
-          </View>
-        </SurfaceCard>
-
-        {/* Section: Keamanan */}
-        <AppText variant="labelSmall" color={colors.muted} style={styles.groupLabel}>
-          KEAMANAN AKUN
-        </AppText>
-        <SurfaceCard padded={false} style={styles.groupCard}>
-          <View style={styles.groupInner}>
             <ListRow
               icon="account-edit-outline"
               title="Edit profil"
@@ -195,20 +188,10 @@ export default function AccountScreen() {
               title="Ubah kata sandi"
               description="Perbarui kata sandi akun"
               onPress={() => router.push('/profil/password')}
-              showDivider={false}
             />
-          </View>
-        </SurfaceCard>
-
-        {/* Section: Pengaturan Aplikasi */}
-        <AppText variant="labelSmall" color={colors.muted} style={styles.groupLabel}>
-          PENGATURAN
-        </AppText>
-        <SurfaceCard padded={false} style={styles.groupCard}>
-          <View style={styles.groupInner}>
             <ListRow
               icon="bell-ring-outline"
-              title="Notifikasi Aplikasi"
+              title="Notifikasi aplikasi"
               description={
                 notifGranted === null
                   ? 'Memeriksa...'
@@ -248,28 +231,22 @@ export default function AccountScreen() {
             ) : null}
           </View>
         </SurfaceCard>
+        <CsWarningBanner compact style={styles.warningBanner} />
 
         {/* Logout Button */}
-        <SurfaceCard padded={false} style={styles.logoutCard}>
-          <View style={styles.groupInner}>
-            <ListRow
-              icon="logout"
-              tone="danger"
-              title="Keluar dari Akun"
-              description="Akhiri sesi login di perangkat ini"
-              onPress={() => setLogoutVisible(true)}
-              showDivider={false}
-            />
-          </View>
-        </SurfaceCard>
+        <Pressable
+          onPress={() => setLogoutVisible(true)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.logoutButton, pressed && styles.pressed]}
+        >
+          <MaterialCommunityIcons name="logout" size={18} color={colors.danger} />
+          <AppText style={styles.logoutButtonText}>Keluar dari Akun</AppText>
+        </Pressable>
 
         {/* Minimal Footer */}
         <View style={styles.footer}>
-          <AppText variant="labelSmall" color={colors.muted} style={styles.footerBrand}>
-            NOXARIANET
-          </AppText>
           <AppText variant="bodySmall" color={colors.muted} align="center">
-            Versi {version}
+            Noxarianet · v{version}
           </AppText>
         </View>
         </View>
@@ -298,9 +275,17 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   bodyContent: {
+    backgroundColor: colors.paper,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    marginTop: -14,
     paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing.base,
+    paddingTop: spacing.base + 2,
     paddingBottom: 40,
+    zIndex: 20,
+  },
+  warningBanner: {
+    marginTop: spacing.sm + 2,
   },
   profileCard: {
     borderRadius: radius.lg,
@@ -367,20 +352,27 @@ const styles = StyleSheet.create({
   groupInner: {
     paddingHorizontal: spacing.base,
   },
-  logoutCard: {
+  logoutButton: {
     marginTop: spacing.lg,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
     borderRadius: radius.lg,
-    borderColor: 'rgba(229, 57, 53, 0.25)',
+    backgroundColor: colors.dangerSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 57, 53, 0.22)',
+  },
+  logoutButtonText: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.danger,
   },
   footer: {
-    marginTop: spacing.xl,
+    marginTop: spacing.lg,
     marginBottom: spacing.base,
     alignItems: 'center',
-    gap: 2,
-  },
-  footerBrand: {
-    letterSpacing: 1.5,
-    fontFamily: fonts.semiBold,
   },
   pressed: {
     opacity: 0.75,

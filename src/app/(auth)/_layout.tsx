@@ -8,7 +8,9 @@ export default function AuthLayout() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.paper },
-        animation: 'fade_from_bottom',
+        animation: 'ios_from_right',
+        animationDuration: 260,
+        gestureEnabled: true,
       }}
     >
       <Stack.Screen name="login" />

@@ -12,6 +12,7 @@ import { AppText } from '@/components/ui/AppText';
 import { PrimaryButton, TextButton } from '@/components/ui/Buttons';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { KeyboardScreen, ScreenScroll } from '@/components/ui/Screen';
+import { showSideAlert } from '@/components/ui/SideAlert';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { TextField } from '@/components/ui/TextField';
 import { useBalance } from '@/hooks/useBalance';
@@ -82,17 +83,21 @@ export default function TopupScreen() {
     setError(null);
 
     if (!numericAmount) {
-      setError('Masukkan nominal top up terlebih dahulu.');
+      const msg = 'Masukkan nominal top up terlebih dahulu.';
+      setError(msg);
+      showSideAlert({ tone: 'warning', title: 'Nominal kosong', message: msg });
       return;
     }
     if (numericAmount < MIN_TOPUP) {
-      setError(`Minimal top up ${formatRupiah(MIN_TOPUP)}.`);
+      const msg = `Minimal top up ${formatRupiah(MIN_TOPUP)}.`;
+      setError(msg);
+      showSideAlert({ tone: 'warning', title: 'Nominal terlalu kecil', message: msg });
       return;
     }
     if (numericAmount > remainingLimit) {
-      setError(
-        `Top up melebihi batas saldo. Sisa ruang saldo kamu ${formatRupiah(remainingLimit)}.`,
-      );
+      const msg = `Top up melebihi batas saldo. Sisa ruang saldo kamu ${formatRupiah(remainingLimit)}.`;
+      setError(msg);
+      showSideAlert({ tone: 'warning', title: 'Melebihi batas saldo', message: msg });
       return;
     }
 
@@ -115,7 +120,9 @@ export default function TopupScreen() {
         params: { ref: response.topup_id },
       });
     } catch (submitError) {
-      setError(getErrorMessage(submitError));
+      const msg = getErrorMessage(submitError);
+      setError(msg);
+      showSideAlert({ tone: 'danger', title: 'Top up gagal', message: msg });
     } finally {
       setSubmitting(false);
     }
@@ -128,20 +135,29 @@ export default function TopupScreen() {
 
         <View style={styles.balanceHead}>
           <View style={styles.balanceHeadLeft}>
-            <AppText variant="labelSmall" color={colors.muted}>
-              SALDO SAAT INI
-            </AppText>
-            <AppText
-              style={styles.balanceValue}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatRupiah(balance)}
-            </AppText>
+            <View style={styles.balanceIcon}>
+              <MaterialCommunityIcons
+                name="wallet-outline"
+                size={18}
+                color={colors.coral}
+              />
+            </View>
+            <View style={styles.balanceCopy}>
+              <AppText variant="labelSmall" color={colors.muted}>
+                SALDO SAAT INI
+              </AppText>
+              <AppText
+                style={styles.balanceValue}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {formatRupiah(balance)}
+              </AppText>
+            </View>
           </View>
           <View style={styles.limitPill}>
-            <AppText variant="labelSmall" color={colors.muted}>
-              MAKS {formatRupiah(limit)}
+            <AppText variant="labelSmall" color={colors.mutedStrong}>
+              Maks {formatRupiah(limit)}
             </AppText>
           </View>
         </View>
@@ -196,8 +212,8 @@ export default function TopupScreen() {
         ) : null}
 
         <SurfaceCard style={styles.card}>
-          <AppText variant="labelSmall" color={colors.muted} style={styles.eyebrow}>
-            NOMINAL TOP UP
+          <AppText variant="titleSmall" style={styles.sectionTitle}>
+            Nominal Top Up
           </AppText>
           <TextField
             label="Nominal"
@@ -232,7 +248,8 @@ export default function TopupScreen() {
                 >
                   <AppText
                     variant="labelMedium"
-                    color={active ? colors.coralInk : colors.inkSoft}
+                    color={active ? colors.coralDark : colors.inkSoft}
+                    style={active ? styles.presetTextActive : undefined}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
@@ -248,7 +265,7 @@ export default function TopupScreen() {
               <AppText variant="bodySmall" color={colors.muted}>
                 Saldo setelah top up
               </AppText>
-              <AppText variant="bodyMedium" weight="monoMedium">
+              <AppText variant="bodyMedium" weight="monoMedium" color={colors.coralDark}>
                 {formatRupiah(balance + numericAmount)}
               </AppText>
             </View>
@@ -266,20 +283,15 @@ export default function TopupScreen() {
         <PrimaryButton
           onPress={() => void handleSubmit()}
           loading={submitting}
-          disabled={submitting || limitReached || numericAmount < MIN_TOPUP}
+          disabled={submitting || limitReached}
           icon="qrcode-scan"
+          style={styles.submitBtn}
         >
           Buat pembayaran QRIS
         </PrimaryButton>
 
-        <InfoBanner
-          tone="info"
-          title="Cara kerja top up"
-          message="QRIS berlaku sekitar 30 menit. Setelah pembayaran terkonfirmasi, saldo langsung masuk dan riwayat transaksi tercatat otomatis."
-        />
-
         <AppText variant="bodySmall" color={colors.muted} align="center" style={styles.note}>
-          Membuat top up baru akan membatalkan tagihan top up yang masih pending.
+          QRIS berlaku 30 menit dan saldo masuk otomatis setelah pembayaran terkonfirmasi.
         </AppText>
       </ScreenScroll>
     </KeyboardScreen>
@@ -289,32 +301,58 @@ export default function TopupScreen() {
 const styles = StyleSheet.create({
   balanceHead: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
-    marginBottom: spacing.base,
+    gap: spacing.sm,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md + 2,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.md,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 5,
+    elevation: 1,
   },
   balanceHeadLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    flex: 1,
+    minWidth: 0,
+  },
+  balanceIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.coralSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  balanceCopy: {
     flex: 1,
     minWidth: 0,
   },
   balanceValue: {
     fontFamily: fonts.monoMedium,
-    fontSize: 28,
-    lineHeight: 36,
+    fontSize: 20,
+    lineHeight: 26,
     color: colors.ink,
   },
   limitPill: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceMuted,
     flexShrink: 0,
   },
   pendingCard: {
-    marginBottom: spacing.base,
+    marginBottom: spacing.md,
+    borderRadius: radius.md + 2,
   },
   pendingHead: {
     flexDirection: 'row',
@@ -346,42 +384,51 @@ const styles = StyleSheet.create({
   },
   card: {
     gap: spacing.md,
+    borderRadius: radius.md + 2,
+    padding: spacing.md + 2,
   },
-  eyebrow: {
-    letterSpacing: 1.2,
+  sectionTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 14.5,
+    color: colors.ink,
   },
   presets: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    justifyContent: 'space-between',
+    rowGap: spacing.sm,
   },
   preset: {
     minHeight: 40,
-    minWidth: '30%',
-    flexGrow: 1,
+    width: '31.5%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.sm,
+    paddingHorizontal: spacing.xs + 2,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.line,
-    backgroundColor: colors.paper,
+    backgroundColor: '#FAF9FD',
   },
   presetActive: {
     borderColor: colors.coral,
-    backgroundColor: colors.coralSoft,
+    backgroundColor: '#F5EFFD',
+    borderWidth: 1.5,
+  },
+  presetTextActive: {
+    fontFamily: fonts.bold,
   },
   presetDisabled: {
     opacity: 0.4,
   },
   pressed: {
-    opacity: 0.75,
+    opacity: 0.8,
+    transform: [{ scale: 0.96 }],
   },
   summary: {
     gap: spacing.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm + 2,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -389,7 +436,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
   },
+  submitBtn: {
+    marginTop: spacing.md,
+  },
   note: {
     marginTop: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    lineHeight: 17,
   },
 });

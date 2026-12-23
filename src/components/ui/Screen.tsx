@@ -108,14 +108,17 @@ export function ScreenScroll({
         ]}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        decelerationRate="normal"
         refreshControl={
           onRefresh ? (
             <RefreshControl
               refreshing={!!refreshing}
               onRefresh={onRefresh}
-              colors={[colors.coralDark]}
-              tintColor={colors.coralDark}
-              progressBackgroundColor={colors.surface}
+              colors={[colors.coral, colors.teal, colors.gold]}
+              tintColor={colors.coral}
+              progressBackgroundColor="#FFFFFF"
+              progressViewOffset={8}
             />
           ) : undefined
         }

@@ -185,6 +185,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   pressed: {
-    opacity: 0.8,
+    opacity: 0.82,
+    transform: [{ scale: 0.96 }],
   },
 });

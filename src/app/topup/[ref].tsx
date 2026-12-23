@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
 
 import { cancelTopup, getPendingTopup, getTopupStatus } from '@/api/balance';
@@ -226,39 +226,13 @@ export default function TopupDetailScreen() {
     return (
       <ScreenScroll>
         <AppHeader title="Top up saldo" subtitle={ref} onBack={handleBack} />
-        <View style={styles.result}>
-          <View style={[styles.resultIcon, styles.successIcon]}>
-            <MaterialCommunityIcons
-              name="check-decagram"
-              size={40}
-              color={colors.teal}
-            />
-          </View>
-          <AppText variant="headlineSmall" align="center">
-            Saldo sudah masuk
-          </AppText>
-          <AppText variant="bodyMedium" color={colors.muted} align="center">
-            Top up {formatRupiah(amount)} berhasil dikreditkan ke saldo akunmu.
-          </AppText>
-          {typeof balanceAfter === 'number' ? (
-            <View style={styles.afterBox}>
-              <AppText variant="labelSmall" color={colors.muted}>
-                SALDO SEKARANG
-              </AppText>
-              <AppText style={styles.afterValue}>
-                {formatRupiah(balanceAfter)}
-              </AppText>
-            </View>
-          ) : null}
-          <View style={styles.resultActions}>
-            <PrimaryButton onPress={() => router.replace('/topup')}>
-              Top up lagi
-            </PrimaryButton>
-            <SecondaryButton onPress={() => router.replace('/saldo/riwayat')}>
-              Riwayat saldo
-            </SecondaryButton>
-          </View>
-        </View>
+        <TopupSuccessView
+          amount={amount}
+          balanceAfter={balanceAfter}
+          referenceId={ref}
+          onTopupAgain={() => router.replace('/topup')}
+          onViewHistory={() => router.replace('/saldo/riwayat')}
+        />
       </ScreenScroll>
     );
   }
@@ -453,6 +427,163 @@ export default function TopupDetailScreen() {
   );
 }
 
+function TopupSuccessView({
+  amount,
+  balanceAfter,
+  referenceId,
+  onTopupAgain,
+  onViewHistory,
+}: {
+  amount: number;
+  balanceAfter?: number;
+  referenceId: string;
+  onTopupAgain: () => void;
+  onViewHistory: () => void;
+}) {
+  const badgeScale = useRef(new Animated.Value(0.45)).current;
+  const ringScale = useRef(new Animated.Value(0.75)).current;
+  const ringOpacity = useRef(new Animated.Value(0)).current;
+  const contentTranslateY = useRef(new Animated.Value(18)).current;
+  const contentOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(badgeScale, {
+        toValue: 1,
+        friction: 5,
+        tension: 110,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(ringScale, {
+            toValue: 1.15,
+            duration: 380,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(ringOpacity, {
+            toValue: 0.7,
+            duration: 240,
+            useNativeDriver: true,
+          }),
+        ]),
+        Animated.parallel([
+          Animated.timing(ringScale, {
+            toValue: 1,
+            duration: 280,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.timing(ringOpacity, {
+            toValue: 1,
+            duration: 240,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]),
+      Animated.parallel([
+        Animated.timing(contentOpacity, {
+          toValue: 1,
+          duration: 320,
+          delay: 120,
+          useNativeDriver: true,
+        }),
+        Animated.timing(contentTranslateY, {
+          toValue: 0,
+          duration: 340,
+          delay: 120,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  }, [badgeScale, contentOpacity, contentTranslateY, ringOpacity, ringScale]);
+
+  return (
+    <View style={styles.successContainer}>
+      {/* Animated Success Badge + Halo */}
+      <View style={styles.successHeroWrap}>
+        <Animated.View
+          style={[
+            styles.successOuterRing,
+            { opacity: ringOpacity, transform: [{ scale: ringScale }] },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.successInnerCircle,
+              { transform: [{ scale: badgeScale }] },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name="check-bold"
+              size={34}
+              color="#FFFFFF"
+            />
+          </Animated.View>
+        </Animated.View>
+
+        <Animated.View style={[styles.sparkleTopRight, { opacity: contentOpacity }]}>
+          <MaterialCommunityIcons name="star-four-points" size={14} color={colors.gold} />
+        </Animated.View>
+        <Animated.View style={[styles.sparkleBottomLeft, { opacity: contentOpacity }]}>
+          <MaterialCommunityIcons name="star-four-points" size={11} color={colors.teal} />
+        </Animated.View>
+      </View>
+
+      <Animated.View
+        style={[
+          styles.successContent,
+          {
+            opacity: contentOpacity,
+            transform: [{ translateY: contentTranslateY }],
+          },
+        ]}
+      >
+        <AppText variant="headlineSmall" align="center" style={styles.successTitle}>
+          Top up berhasil!
+        </AppText>
+        <AppText style={styles.successAmount}>
+          + {formatRupiah(amount)}
+        </AppText>
+        <AppText variant="bodySmall" color={colors.muted} align="center">
+          Saldo sudah otomatis masuk ke akun Noxarianet kamu.
+        </AppText>
+
+        <SurfaceCard style={styles.successSummaryCard}>
+          {typeof balanceAfter === 'number' ? (
+            <ReceiptRow
+              label="Saldo Sekarang"
+              value={formatRupiah(balanceAfter)}
+              strong
+              valueColor={colors.coralDark}
+            />
+          ) : null}
+          <ReceiptRow
+            label="Nominal Masuk"
+            value={formatRupiah(amount)}
+          />
+          <ReceiptRow
+            label="No. Referensi"
+            value={referenceId}
+            mono
+          />
+        </SurfaceCard>
+
+        <View style={styles.resultActions}>
+          <PrimaryButton onPress={onTopupAgain}>
+            Top up lagi
+          </PrimaryButton>
+          <SecondaryButton onPress={onViewHistory}>
+            Riwayat saldo
+          </SecondaryButton>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   banner: {
     marginBottom: spacing.md,
@@ -561,6 +692,77 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.base,
+  },
+  successContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.xl,
+    gap: spacing.md,
+  },
+  successHeroWrap: {
+    width: 112,
+    height: 112,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  successOuterRing: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: colors.tealSoft,
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 191, 165, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  successInnerCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#00A88F',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#00897B',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  sparkleTopRight: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+  },
+  sparkleBottomLeft: {
+    position: 'absolute',
+    bottom: 14,
+    left: 12,
+  },
+  successContent: {
+    width: '100%',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+  },
+  successTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    color: colors.ink,
+  },
+  successAmount: {
+    fontFamily: fonts.monoMedium,
+    fontSize: 26,
+    lineHeight: 32,
+    color: '#00897B',
+    marginVertical: 2,
+  },
+  successSummaryCard: {
+    width: '100%',
+    marginTop: spacing.md,
+    borderRadius: radius.md + 2,
+    padding: spacing.md + 2,
+    gap: spacing.xs,
   },
   resultIcon: {
     width: 84,

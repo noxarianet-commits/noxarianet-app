@@ -9,9 +9,11 @@ import { Button, Dialog, Portal } from 'react-native-paper';
 
 import type { HomeCategory } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
+import { FlashSaleSection } from '@/components/product/FlashSaleSection';
 import { ProductCard } from '@/components/product/ProductCard';
 import { AppLogo } from '@/components/ui/AppLogo';
 import { AppText } from '@/components/ui/AppText';
+import { CsWarningBanner } from '@/components/ui/CsWarningBanner';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { RemoteArtwork } from '@/components/ui/RemoteArtwork';
 import { ScreenScroll } from '@/components/ui/Screen';
@@ -24,10 +26,21 @@ import { useAppConfig } from '@/hooks/useAppConfig';
 import { useDoubleBackToExit } from '@/hooks/useBackHandler';
 import { useHome } from '@/hooks/useHome';
 import { useMe } from '@/hooks/useMe';
-import { firstName } from '@/lib/format';
+import { firstName, getInitials } from '@/lib/format';
 import { cleanProductName } from '@/lib/products';
 import { dismissInfoModal, shouldShowInfoModal } from '@/lib/storage';
 import { colors, fonts, layout, radius, spacing } from '@/theme/tokens';
+
+function maskPhoneNumbers(text?: string | null): string {
+  if (!text) return '';
+  return text.replace(/(?:\+?62|0)[\d\s-]{6,14}\d/g, (match) => {
+    const digits = match.replace(/\D/g, '');
+    if (digits.length < 7) return match;
+    const head = digits.slice(0, 4);
+    const tail = digits.slice(-3);
+    return `${head}****${tail}`;
+  });
+}
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -53,6 +66,8 @@ export default function HomeScreen() {
       ? home.bill_categories
       : home?.categories?.filter((category) => category.type === 'postpaid') ?? []
     : [];
+  const allCategories = [...categories, ...billCategories];
+  const visibleCategories = allCategories.slice(0, 7);
   const featured = (home?.featured_products ?? []).filter(
     (product) => !product.is_postpaid && product.product_type !== 'postpaid',
   );
@@ -141,6 +156,7 @@ export default function HomeScreen() {
         refreshing={refreshing}
         onRefresh={refresh}
         padded={false}
+        edges={['top', 'left', 'right']}
         safeStyle={{ backgroundColor: colors.coral }}
         style={styles.screenScroll}
         contentContainerStyle={styles.scrollContent}
@@ -195,68 +211,64 @@ export default function HomeScreen() {
 
         {/* Clean Light Body Content Area */}
         <View style={styles.bodyContent}>
-          {categories.length ? (
+          {visibleCategories.length ? (
             <View style={styles.section}>
-              <SectionHeader
-                eyebrow="Jelajahi"
-                title="Kategori"
-                actionLabel="Semua"
-                onAction={() => router.push('/(tabs)/katalog')}
-              />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.categoryRow}
-              >
-                {categories.map((category) => (
+              <SectionHeader eyebrow="Jelajahi" title="Kategori" />
+              <View style={styles.categoryGrid}>
+                {visibleCategories.map((category) => (
                   <CategoryCard
-                    key={category.slug || category.name}
+                    key={`${category.type || 'cat'}-${category.slug || category.name}`}
                     category={category}
                     onPress={() =>
                       router.push({
                         pathname: '/(tabs)/katalog',
-                        params: { category: category.name },
+                        params:
+                          category.type === 'postpaid'
+                            ? { type: 'postpaid', category: category.name }
+                            : { category: category.name },
                       })
                     }
                   />
                 ))}
-              </ScrollView>
+
+                <Pressable
+                  onPress={() => router.push('/(tabs)/katalog')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Lihat semua kategori dan produk"
+                  style={({ pressed }) => [
+                    styles.categoryCard,
+                    pressed && styles.pressedScale,
+                  ]}
+                >
+                  <View style={[styles.categoryIcon, styles.seeAllIcon]}>
+                    <MaterialCommunityIcons
+                      name="view-grid-outline"
+                      size={22}
+                      color="#6D28D9"
+                    />
+                  </View>
+                  <AppText
+                    variant="labelMedium"
+                    numberOfLines={2}
+                    style={[styles.categoryName, styles.seeAllCategoryText]}
+                  >
+                    Lihat Semua
+                  </AppText>
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
-          {billCategories.length ? (
-            <View style={styles.section}>
-              <SectionHeader
-                eyebrow="Bayar tagihan"
-                title="Kategori tagihan"
-                actionLabel="Semua"
-                onAction={() =>
-                  router.push({
-                    pathname: '/(tabs)/katalog',
-                    params: { type: 'postpaid' },
-                  })
-                }
-              />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.categoryRow}
-              >
-                {billCategories.map((category) => (
-                  <BillCategoryCard
-                    key={category.slug || category.name}
-                    category={category}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/(tabs)/katalog',
-                        params: { type: 'postpaid', category: category.name },
-                      })
-                    }
-                  />
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
+          <FlashSaleSection
+            products={featured}
+            onSelectProduct={(productId) =>
+              router.push({
+                pathname: '/produk/[id]',
+                params: { id: String(productId) },
+              })
+            }
+            onSeeAll={() => router.push('/flash-sale')}
+          />
 
           <View style={styles.section}>
             <SectionHeader
@@ -299,57 +311,98 @@ export default function HomeScreen() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.testimonialRow}
               >
-                {testimonials.slice(0, 8).map((testimonial) => (
-                  <View key={testimonial.id} style={styles.testimonialCard}>
-                    <View style={styles.stars}>
-                      {Array.from({ length: 5 }).map((_, index) => (
-                        <MaterialCommunityIcons
-                          key={index}
-                          name={index < testimonial.rating ? 'star' : 'star-outline'}
-                          size={13}
-                          color={colors.gold}
-                        />
-                      ))}
+                {testimonials.slice(0, 8).map((testimonial) => {
+                  const displayName = maskPhoneNumbers(testimonial.name) || 'Pelanggan';
+                  const displayText = maskPhoneNumbers(testimonial.text);
+
+                  return (
+                    <View key={testimonial.id} style={styles.testimonialCard}>
+                      <View style={styles.testimonialHeader}>
+                        <View style={styles.testimonialAuthor}>
+                          <View style={styles.testimonialAvatar}>
+                            <AppText style={styles.testimonialAvatarText}>
+                              {getInitials(displayName)}
+                            </AppText>
+                          </View>
+                          <View style={styles.testimonialAuthorInfo}>
+                            <AppText
+                              variant="labelMedium"
+                              style={styles.testimonialName}
+                              numberOfLines={1}
+                            >
+                              {displayName}
+                            </AppText>
+                            <View style={styles.verifiedRow}>
+                              <MaterialCommunityIcons
+                                name="check-decagram"
+                                size={11}
+                                color={colors.teal}
+                              />
+                              <AppText style={styles.verifiedText}>
+                                Terverifikasi
+                              </AppText>
+                            </View>
+                          </View>
+                        </View>
+
+                        <View style={styles.stars}>
+                          {Array.from({ length: 5 }).map((_, index) => (
+                            <MaterialCommunityIcons
+                              key={index}
+                              name={index < testimonial.rating ? 'star' : 'star-outline'}
+                              size={13}
+                              color="#F59E0B"
+                            />
+                          ))}
+                        </View>
+                      </View>
+
+                      <View style={styles.testimonialQuoteBox}>
+                        <AppText
+                          variant="bodyMedium"
+                          style={styles.testimonialText}
+                          numberOfLines={3}
+                        >
+                          “{displayText}”
+                        </AppText>
+                      </View>
                     </View>
-                    <AppText variant="bodyMedium" style={styles.testimonialText}>
-                      “{testimonial.text}”
-                    </AppText>
-                    <AppText variant="labelSmall" color={colors.muted}>
-                      {testimonial.name.toUpperCase()}
-                    </AppText>
-                  </View>
-                ))}
+                  );
+                })}
               </ScrollView>
             </View>
           ) : null}
 
-          <View style={styles.supportCard}>
-            <View style={styles.supportCopy}>
-              <AppText variant="titleMedium">Butuh bantuan?</AppText>
-              <AppText variant="bodySmall" color={colors.muted}>
-                Tim CS siap membantu lewat WhatsApp.
-              </AppText>
+          <View style={styles.supportWrap}>
+            <View style={styles.supportCard}>
+              <View style={styles.supportCopy}>
+                <AppText variant="titleMedium">Butuh bantuan?</AppText>
+                <AppText variant="bodySmall" color={colors.muted}>
+                  Tim CS siap membantu lewat WhatsApp.
+                </AppText>
+              </View>
+              <Pressable
+                onPress={() => router.push('/bantuan')}
+                style={({ pressed }) => [
+                  styles.supportButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="whatsapp"
+                  size={18}
+                  color={colors.surface}
+                />
+                <AppText variant="labelMedium" style={styles.supportLabel}>
+                  Hubungi
+                </AppText>
+              </Pressable>
             </View>
-            <Pressable
-              onPress={() => router.push('/bantuan')}
-              style={({ pressed }) => [
-                styles.supportButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <MaterialCommunityIcons
-                name="whatsapp"
-                size={18}
-                color={colors.surface}
-              />
-              <AppText variant="labelMedium" style={styles.supportLabel}>
-                Hubungi
-              </AppText>
-            </Pressable>
+            <CsWarningBanner compact />
           </View>
 
           <AppText variant="bodySmall" color={colors.muted} align="center" style={styles.footer}>
-            Noxarianet Store · produk digital & top up
+            Noxarianet · produk digital & top up
           </AppText>
         </View>
       </ScreenScroll>
@@ -531,35 +584,6 @@ function HomeTopBar({
   );
 }
 
-function BillCategoryCard({
-  category,
-  onPress,
-}: {
-  category: HomeCategory;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.billCard, pressed && styles.pressed]}
-    >
-      <View style={styles.billIcon}>
-        <MaterialCommunityIcons
-          name="receipt-text-outline"
-          size={18}
-          color={colors.teal}
-        />
-      </View>
-      <View style={styles.billCopy}>
-        <AppText variant="titleSmall" numberOfLines={1}>
-          {cleanProductName(category.name)}
-        </AppText>
-      </View>
-    </Pressable>
-  );
-}
-
 function CategoryCard({
   category,
   onPress,
@@ -567,23 +591,56 @@ function CategoryCard({
   category: HomeCategory;
   onPress: () => void;
 }) {
+  const cleanName = cleanProductName(category.name);
+  const lower = cleanName.toLowerCase();
+  const isPremiumApp = lower.includes('aplikasi') || lower.includes('premium');
+  const isEWallet = lower.includes('wallet') || lower.includes('dompet');
+
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.categoryCard, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.categoryCard, pressed && styles.pressedScale]}
     >
-      <View style={styles.categoryIcon}>
-        <RemoteArtwork
-          uri={category.icon}
-          label={category.name}
-          size={26}
-          cornerRadius={0}
-          style={styles.categoryImage}
-        />
+      <View
+        style={[
+          styles.categoryIcon,
+          isPremiumApp && styles.premiumCategoryIcon,
+          isEWallet && styles.ewalletCategoryIcon,
+        ]}
+      >
+        {isPremiumApp ? (
+          <View style={styles.customCategoryIconWrap}>
+            <MaterialCommunityIcons
+              name="crown"
+              size={24}
+              color="#6D28D9"
+            />
+            <MaterialCommunityIcons
+              name="star-four-points"
+              size={10}
+              color="#F59E0B"
+              style={styles.premiumSparkle}
+            />
+          </View>
+        ) : isEWallet ? (
+          <MaterialCommunityIcons
+            name="wallet"
+            size={23}
+            color="#00A88F"
+          />
+        ) : (
+          <RemoteArtwork
+            uri={category.icon}
+            label={category.name}
+            size={26}
+            cornerRadius={0}
+            style={styles.categoryImage}
+          />
+        )}
       </View>
       <AppText variant="labelMedium" numberOfLines={2} style={styles.categoryName}>
-        {cleanProductName(category.name)}
+        {cleanName}
       </AppText>
     </Pressable>
   );
@@ -602,16 +659,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.coral, // #4D1B8C
     paddingHorizontal: layout.screenPadding,
     paddingTop: spacing.xs,
-    paddingBottom: spacing.base + 2,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
+    paddingBottom: spacing.base + 16,
     position: 'relative',
     overflow: 'hidden',
-    shadowColor: colors.coralDark,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 6,
   },
 
   // Top Bar inside Hero
@@ -696,17 +746,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
-  // Balance Card in Hero (ATM Card Elevation)
+  // Balance section inside Hero (tanpa box card)
   balanceCardOverride: {
-    backgroundColor: '#381169', // Rich royal purple for ATM card contrast
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    borderWidth: 1.2,
     marginTop: spacing.sm,
-    shadowColor: '#1A0533',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 8,
   },
 
   banner: {
@@ -716,35 +758,52 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
+  pressedScale: {
+    opacity: 0.78,
+    transform: [{ scale: 0.95 }],
+  },
 
-  // Body Content below Hero
+  // Body Content below Hero (melengkung ke bawah di sisi kiri & kanan)
   bodyContent: {
     backgroundColor: colors.paper,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    marginTop: -14,
     paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing.base,
+    paddingTop: spacing.base + 2,
     gap: spacing.xl,
     flex: 1,
   },
   section: {
     gap: spacing.md,
   },
-  categoryRow: {
-    gap: spacing.md,
-    paddingRight: spacing.base,
-    paddingVertical: 2,
+  categoryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    rowGap: spacing.md,
   },
   categoryCard: {
-    width: 72,
+    width: '25%',
+    paddingHorizontal: 3,
     alignItems: 'center',
     gap: 6,
+  },
+  seeAllIcon: {
+    backgroundColor: '#EFE7FC',
+    borderColor: '#D5C2FA',
+  },
+  seeAllCategoryText: {
+    color: '#6D28D9',
+    fontFamily: fonts.bold,
   },
   categoryIcon: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#F3EEFA',
+    backgroundColor: '#F6F2FF',
     borderWidth: 1,
-    borderColor: '#E8DEF8',
+    borderColor: '#E5DAFA',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: colors.coralDark,
@@ -757,6 +816,24 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
   },
+  customCategoryIconWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  premiumCategoryIcon: {
+    backgroundColor: '#F4EDFF',
+    borderColor: '#DFCFFA',
+  },
+  premiumSparkle: {
+    position: 'absolute',
+    top: -3,
+    right: -6,
+  },
+  ewalletCategoryIcon: {
+    backgroundColor: '#E6FBF6',
+    borderColor: '#B8F0E3',
+  },
   categoryName: {
     fontFamily: fonts.semiBold,
     fontSize: 11.5,
@@ -764,29 +841,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.ink,
     minHeight: 30,
-  },
-  billCard: {
-    minWidth: 120,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.tealSoft,
-    borderWidth: 1,
-    borderColor: '#C4E2D8',
-    borderRadius: radius.pill,
-    paddingVertical: spacing.xs + 2,
-    paddingHorizontal: spacing.md,
-  },
-  billIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  billCopy: {
-    flexShrink: 1,
   },
   grid: {
     flexDirection: 'row',
@@ -798,25 +852,93 @@ const styles = StyleSheet.create({
     width: '48.2%',
   },
   testimonialRow: {
-    gap: spacing.sm,
+    gap: spacing.sm + 2,
     paddingRight: spacing.base,
+    paddingVertical: 2,
   },
   testimonialCard: {
-    width: 260,
-    backgroundColor: colors.surface,
+    width: 268,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: radius.sm,
-    padding: spacing.base,
+    borderRadius: radius.lg,
+    padding: spacing.md + 2,
+    gap: spacing.sm + 2,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  testimonialHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.sm,
+  },
+  testimonialAuthor: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+    minWidth: 0,
+  },
+  testimonialAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.coralSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(77, 27, 140, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  testimonialAvatarText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.coralDark,
+  },
+  testimonialAuthorInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  testimonialName: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: colors.ink,
+  },
+  verifiedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  verifiedText: {
+    fontFamily: fonts.medium,
+    fontSize: 10,
+    color: colors.tealInk,
   },
   stars: {
     flexDirection: 'row',
-    gap: 2,
+    gap: 1.5,
+    flexShrink: 0,
+  },
+  testimonialQuoteBox: {
+    backgroundColor: '#FAF9FE',
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.sm + 2,
+    borderWidth: 1,
+    borderColor: '#F0ECF9',
   },
   testimonialText: {
     fontFamily: fonts.regular,
-    lineHeight: 22,
+    fontSize: 12.5,
+    lineHeight: 19,
+    color: colors.inkSoft,
+  },
+  supportWrap: {
+    gap: spacing.sm,
   },
   supportCard: {
     backgroundColor: colors.tealSoft,
@@ -832,7 +954,7 @@ const styles = StyleSheet.create({
   },
   supportCopy: {
     flex: 1,
-    minWidth: 160,
+    minWidth: 140,
     gap: 2,
   },
   supportButton: {

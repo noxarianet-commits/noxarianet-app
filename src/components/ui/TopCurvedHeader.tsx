@@ -1,24 +1,35 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { StatusBar } from 'expo-status-bar';
-import React, { type ReactNode } from 'react';
+import React, { type ComponentProps, type ReactNode } from 'react';
 import { Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/AppText';
 import { colors, fonts, layout, radius, spacing } from '@/theme/tokens';
 
+type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
 type Props = {
   title: string;
   badge?: string | number | null;
   subtitle?: string;
   right?: ReactNode;
+  curved?: boolean;
+  watermarkIcon?: IconName;
 };
 
 /**
- * Header ungu solid khas Noxarianet (#4D1B8C) yang mengisi penuh hingga ke tepi atas layar (status bar),
- * dengan bagian bawah melengkung halus (cekungan 28px) persis seperti di Beranda.
+ * Header ungu solid khas Noxarianet (#4D1B8C) yang mengisi penuh hingga ke tepi atas layar (status bar).
  * Teks judul dan badge menggunakan warna putih terang (#FFFFFF) agar kontras dan sangat jelas dibaca.
  */
-export function TopCurvedHeader({ title, badge, subtitle, right }: Props) {
+export function TopCurvedHeader({
+  title,
+  badge,
+  subtitle,
+  right,
+  curved = false,
+  watermarkIcon = 'star-four-points-outline',
+}: Props) {
   const insets = useSafeAreaInsets();
   const topInset = Math.max(
     insets.top,
@@ -26,8 +37,25 @@ export function TopCurvedHeader({ title, badge, subtitle, right }: Props) {
   );
 
   return (
-    <View style={[styles.header, { paddingTop: topInset + 8 }]}>
+    <View
+      style={[
+        styles.header,
+        curved && styles.headerCurved,
+        { paddingTop: topInset + 12 },
+      ]}
+    >
       <StatusBar style="light" />
+      {/* Aksen gradasi cahaya & ikon samaran di background */}
+      <View style={styles.glowTopRight} pointerEvents="none" />
+      <View style={styles.glowBottomLeft} pointerEvents="none" />
+      <View style={styles.watermarkWrap} pointerEvents="none">
+        <MaterialCommunityIcons
+          name={watermarkIcon}
+          size={curved ? 96 : 80}
+          color="rgba(255, 255, 255, 0.08)"
+        />
+      </View>
+
       <View style={styles.titleRow}>
         <View style={styles.leftCol}>
           <View style={styles.nameRow}>
@@ -71,20 +99,48 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: colors.coral, // #4D1B8C (Ungu resmi Noxarianet sama persis dengan Beranda)
     paddingHorizontal: layout.screenPadding,
-    paddingBottom: 16,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
+    paddingBottom: 18,
     shadowColor: colors.coralDark,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
     elevation: 4,
+    zIndex: 10,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  glowTopRight: {
+    position: 'absolute',
+    top: -40,
+    right: -30,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(139, 92, 246, 0.28)',
+  },
+  glowBottomLeft: {
+    position: 'absolute',
+    bottom: -45,
+    left: -25,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(168, 85, 247, 0.18)',
+  },
+  watermarkWrap: {
+    position: 'absolute',
+    right: 10,
+    bottom: -14,
+    transform: [{ rotate: '-14deg' }],
+  },
+  headerCurved: {
+    paddingBottom: 30,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 36,
+    minHeight: 42,
   },
   leftCol: {
     flex: 1,

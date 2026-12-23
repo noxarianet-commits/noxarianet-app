@@ -1,10 +1,44 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Tabs } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { useEffect, useRef, type ComponentProps } from 'react';
+import { Animated } from 'react-native';
 
 import { colors, fonts } from '@/theme/tokens';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+function AnimatedTabIcon({
+  outline,
+  filled,
+  size,
+  focused,
+}: {
+  outline: IconName;
+  filled: IconName;
+  size: number;
+  focused: boolean;
+}) {
+  const scale = useRef(new Animated.Value(focused ? 1.08 : 1)).current;
+
+  useEffect(() => {
+    Animated.spring(scale, {
+      toValue: focused ? 1.1 : 1,
+      friction: 7,
+      tension: 120,
+      useNativeDriver: true,
+    }).start();
+  }, [focused, scale]);
+
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <MaterialCommunityIcons
+        name={focused ? filled : outline}
+        color={focused ? colors.coralDark : colors.muted}
+        size={size}
+      />
+    </Animated.View>
+  );
+}
 
 function tabIcon(outline: IconName, filled: IconName) {
   return function TabBarIcon({
@@ -15,10 +49,11 @@ function tabIcon(outline: IconName, filled: IconName) {
     focused: boolean;
   }) {
     return (
-      <MaterialCommunityIcons
-        name={focused ? filled : outline}
-        color={focused ? colors.coralDark : colors.muted}
+      <AnimatedTabIcon
+        outline={outline}
+        filled={filled}
         size={size}
+        focused={focused}
       />
     );
   };
@@ -30,6 +65,7 @@ export default function TabsLayout() {
       backBehavior="initialRoute"
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
         tabBarActiveTintColor: colors.coralDark,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {

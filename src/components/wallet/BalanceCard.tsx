@@ -1,10 +1,10 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Animated,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
@@ -12,13 +12,12 @@ import {
 
 import { AppText } from '@/components/ui/AppText';
 import { formatRupiah } from '@/lib/format';
-import { fonts, radius, spacing } from '@/theme/tokens';
+import { colors, fonts, radius, spacing } from '@/theme/tokens';
 
 const BALANCE_VISIBILITY_KEY = 'noxarianet.balance.visible';
 
 export function BalanceCard({
   balance,
-  limit,
   onTopup,
   onHistory,
   style,
@@ -29,30 +28,9 @@ export function BalanceCard({
   onHistory: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { width: screenWidth } = useWindowDimensions();
+  const isCompact = screenWidth < 370;
   const [visible, setVisible] = useState(true);
-  const blinkAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(blinkAnim, {
-          toValue: 0.25,
-          duration: 750,
-          useNativeDriver: true,
-        }),
-        Animated.timing(blinkAnim, {
-          toValue: 1,
-          duration: 750,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    pulse.start();
-
-    return () => {
-      pulse.stop();
-    };
-  }, [blinkAnim]);
 
   useEffect(() => {
     let mounted = true;
@@ -77,29 +55,36 @@ export function BalanceCard({
   };
 
   return (
-    <View style={[styles.cardContainer, style]}>
-      {/* Subtle clean ambient background glow */}
-      <View style={styles.glowTopRight} />
-      <View style={styles.glowBottomLeft} />
-
-      {/* Top Header: Brand Name & Status */}
-      <View style={styles.topRow}>
-        <View style={styles.brandWrap}>
-          <AppText style={styles.brandTitle} numberOfLines={1}>
-            Saldo Noxarianet
-          </AppText>
-        </View>
-
-        <View style={styles.statusPill}>
-          <Animated.View style={[styles.liveDot, { opacity: blinkAnim }]} />
-          <AppText style={styles.statusText}>SALDO AKTIF</AppText>
-        </View>
+    <View style={[styles.container, style]}>
+      {/* Logo Dompet Samaran Besar (Separuh dari Samping Kanan) */}
+      <View
+        style={[
+          styles.watermarkWallet,
+          isCompact && styles.watermarkWalletCompact,
+        ]}
+        pointerEvents="none"
+      >
+        <MaterialCommunityIcons
+          name="wallet-outline"
+          size={isCompact ? 172 : 196}
+          color="rgba(255, 255, 255, 0.09)"
+        />
       </View>
 
-      {/* Middle Section: Saldo & Batas Saldo */}
+      {/* Label Saldo */}
+      <AppText style={styles.brandTitle} numberOfLines={1}>
+        Saldo Kamu
+      </AppText>
+
+      {/* Nominal Saldo & Tombol Mata */}
       <View style={styles.balanceSection}>
         <View style={styles.amountRow}>
-          <AppText style={styles.amountText} numberOfLines={1} adjustsFontSizeToFit>
+          <AppText
+            style={[styles.amountText, isCompact && styles.amountTextCompact]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.78}
+          >
             {visible ? formatRupiah(balance) : 'Rp ••••••'}
           </AppText>
 
@@ -120,13 +105,9 @@ export function BalanceCard({
             />
           </Pressable>
         </View>
-
-        <AppText style={styles.limitText} numberOfLines={1}>
-          Batas saldo {visible ? formatRupiah(limit ?? 1000000) : 'Rp ••••••'}
-        </AppText>
       </View>
 
-      {/* Bottom Actions: Top up & Riwayat */}
+      {/* Aksi Cepat: Top up & Riwayat */}
       <View style={styles.actionsRow}>
         <Pressable
           onPress={onTopup}
@@ -136,9 +117,9 @@ export function BalanceCard({
             pressed && styles.pressed,
           ]}
         >
-          <MaterialCommunityIcons name="plus" size={18} color="#4D1B8C" />
+          <MaterialCommunityIcons name="plus" size={18} color={colors.coral} />
           <AppText style={styles.primaryButtonText} numberOfLines={1}>
-            Top up
+            Isi Saldo
           </AppText>
         </Pressable>
 
@@ -161,91 +142,30 @@ export function BalanceCard({
 }
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    backgroundColor: '#4D1B8C',
-    borderRadius: 20,
-    padding: spacing.base + 2,
+  container: {
+    width: '100%',
     position: 'relative',
+    paddingVertical: spacing.xs,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    shadowColor: '#4D1B8C',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 6,
   },
-  glowTopRight: {
+  watermarkWallet: {
     position: 'absolute',
-    top: -45,
-    right: -35,
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: 'rgba(124, 58, 237, 0.35)',
+    right: -86,
+    top: -24,
+    transform: [{ rotate: '-12deg' }],
   },
-  glowBottomLeft: {
-    position: 'absolute',
-    bottom: -45,
-    left: -35,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: 'rgba(168, 85, 247, 0.2)',
-  },
-
-  // Top Row
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  brandWrap: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: 'center',
+  watermarkWalletCompact: {
+    right: -76,
+    top: -20,
   },
   brandTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 15,
-    color: '#FFFFFF',
-    letterSpacing: 0.2,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.85)',
   },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    flexShrink: 0,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#00E676',
-    shadowColor: '#00E676',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  statusText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 9,
-    color: 'rgba(255, 255, 255, 0.9)',
-    letterSpacing: 0.8,
-  },
-
-  // Balance Section
   balanceSection: {
-    marginTop: spacing.sm + 2,
-    marginBottom: spacing.sm + 4,
+    marginTop: 4,
+    marginBottom: spacing.md,
   },
   amountRow: {
     flexDirection: 'row',
@@ -257,13 +177,17 @@ const styles = StyleSheet.create({
     minWidth: 0,
     color: '#FFFFFF',
     fontFamily: fonts.monoMedium,
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: -0.3,
+    fontSize: 27,
+    lineHeight: 33,
+    letterSpacing: -0.4,
+  },
+  amountTextCompact: {
+    fontSize: 23,
+    lineHeight: 29,
   },
   eyeButton: {
-    width: 26,
-    height: 26,
+    width: 28,
+    height: 28,
     borderRadius: radius.pill,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
@@ -272,24 +196,14 @@ const styles = StyleSheet.create({
   },
   eyePressed: {
     opacity: 0.7,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
   },
-  limitText: {
-    color: 'rgba(255, 255, 255, 0.72)',
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 2,
-  },
-
-  // Actions
   actionsRow: {
     flexDirection: 'row',
     gap: spacing.sm,
   },
   primaryButton: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -304,7 +218,7 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -312,19 +226,20 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.28)',
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
   },
   pressed: {
-    opacity: 0.8,
+    opacity: 0.84,
+    transform: [{ scale: 0.97 }],
   },
   primaryButtonText: {
-    color: '#4D1B8C',
+    color: colors.coral,
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: 13.5,
   },
   secondaryButtonText: {
     color: '#FFFFFF',
     fontFamily: fonts.semiBold,
-    fontSize: 13,
+    fontSize: 13.5,
   },
 });

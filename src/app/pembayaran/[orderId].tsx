@@ -3,9 +3,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StatusBar as RNStatusBar,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { ActivityIndicator } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { cancelOrder } from '@/api/mobile';
 import { getPaymentStatus } from '@/api/payments';
@@ -16,7 +24,7 @@ import { PrimaryButton, SecondaryButton, TextButton } from '@/components/ui/Butt
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ReceiptRow } from '@/components/ui/ReceiptRow';
-import { ScreenScroll } from '@/components/ui/Screen';
+import { Screen, ScreenScroll } from '@/components/ui/Screen';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { ErrorState, LoadingState } from '@/components/ui/States';
@@ -33,6 +41,7 @@ import {
   colors,
   fonts,
   isFinalOrderStatus,
+  layout,
   radius,
   spacing,
 } from '@/theme/tokens';
@@ -42,6 +51,11 @@ export default function PaymentScreen() {
   const orderId = params.orderId || '';
   const queryClient = useQueryClient();
   const isFocused = useIsFocused();
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0,
+  );
 
   const [cancelVisible, setCancelVisible] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -285,12 +299,40 @@ export default function PaymentScreen() {
 
   return (
     <>
-      <ScreenScroll>
-        <AppHeader
-          title="Pembayaran"
-          subtitle={orderId}
-          onBack={handleBack}
-        />
+      <Screen
+        edges={['left', 'right']}
+        safeStyle={{ backgroundColor: colors.coral }}
+        style={styles.screenBody}
+      >
+        <StatusBar style="light" />
+        <View style={[styles.purpleBar, { paddingTop: topInset + 8 }]}>
+          <View style={styles.purpleGlow} pointerEvents="none" />
+          <View style={styles.purpleHeaderRow}>
+            <Pressable
+              onPress={handleBack}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Kembali"
+              style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+            >
+              <MaterialCommunityIcons name="arrow-left" size={20} color="#FFFFFF" />
+            </Pressable>
+            <View style={styles.headerTitleWrap}>
+              <AppText style={styles.headerTitle} numberOfLines={1}>
+                Pembayaran
+              </AppText>
+              <AppText style={styles.headerSubtitle} numberOfLines={1}>
+                {orderId}
+              </AppText>
+            </View>
+          </View>
+        </View>
+
+        <ScreenScroll
+          edges={['left', 'right']}
+          safeStyle={{ backgroundColor: colors.paper }}
+          contentContainerStyle={styles.scrollContent}
+        >
 
         {statusQuery.isError ? (
           <InfoBanner
@@ -502,7 +544,8 @@ export default function PaymentScreen() {
             </TextButton>
           </View>
         )}
-      </ScreenScroll>
+        </ScreenScroll>
+      </Screen>
 
       <ConfirmDialog
         visible={cancelVisible}
@@ -540,47 +583,142 @@ function ResultView({
   onPrimary: () => void;
   onSecondary: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0,
+  );
   const palette =
     tone === 'success'
       ? { bg: colors.tealSoft, fg: colors.teal }
       : { bg: colors.dangerSoft, fg: colors.danger };
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/pesanan');
+    }
+  };
+
   return (
-    <ScreenScroll>
-      <AppHeader
-        title="Pembayaran"
-        subtitle={orderId}
-        onBack={() => {
-          if (router.canGoBack()) {
-            router.back();
-          } else {
-            router.replace('/(tabs)/pesanan');
-          }
-        }}
-      />
-      <View style={styles.result}>
-        <View style={[styles.resultIcon, { backgroundColor: palette.bg }]}>
-          <MaterialCommunityIcons name={icon} size={40} color={palette.fg} />
-        </View>
-        <AppText variant="headlineSmall" align="center">
-          {title}
-        </AppText>
-        <AppText variant="bodyMedium" color={colors.muted} align="center" style={styles.resultCopy}>
-          {message}
-        </AppText>
-        <AppText variant="labelSmall" color={colors.muted}>
-          {orderId}
-        </AppText>
-        <View style={styles.resultActions}>
-          <PrimaryButton onPress={onPrimary}>Lihat pesanan</PrimaryButton>
-          <SecondaryButton onPress={onSecondary}>Ke riwayat pesanan</SecondaryButton>
+    <Screen
+      edges={['left', 'right']}
+      safeStyle={{ backgroundColor: colors.coral }}
+      style={styles.screenBody}
+    >
+      <StatusBar style="light" />
+      <View style={[styles.purpleBar, { paddingTop: topInset + 8 }]}>
+        <View style={styles.purpleGlow} pointerEvents="none" />
+        <View style={styles.purpleHeaderRow}>
+          <Pressable
+            onPress={handleBack}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
+            style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+          >
+            <MaterialCommunityIcons name="arrow-left" size={20} color="#FFFFFF" />
+          </Pressable>
+          <View style={styles.headerTitleWrap}>
+            <AppText style={styles.headerTitle} numberOfLines={1}>
+              Pembayaran
+            </AppText>
+            <AppText style={styles.headerSubtitle} numberOfLines={1}>
+              {orderId}
+            </AppText>
+          </View>
         </View>
       </View>
-    </ScreenScroll>
+
+      <ScreenScroll
+        edges={['left', 'right']}
+        safeStyle={{ backgroundColor: colors.paper }}
+      >
+        <View style={styles.result}>
+          <View style={[styles.resultIcon, { backgroundColor: palette.bg }]}>
+            <MaterialCommunityIcons name={icon} size={40} color={palette.fg} />
+          </View>
+          <AppText variant="headlineSmall" align="center">
+            {title}
+          </AppText>
+          <AppText variant="bodyMedium" color={colors.muted} align="center" style={styles.resultCopy}>
+            {message}
+          </AppText>
+          <AppText variant="labelSmall" color={colors.muted}>
+            {orderId}
+          </AppText>
+          <View style={styles.resultActions}>
+            <PrimaryButton onPress={onPrimary}>Lihat pesanan</PrimaryButton>
+            <SecondaryButton onPress={onSecondary}>Ke riwayat pesanan</SecondaryButton>
+          </View>
+        </View>
+      </ScreenScroll>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  screenBody: {
+    flex: 1,
+    backgroundColor: colors.paper,
+  },
+  purpleBar: {
+    backgroundColor: colors.coral,
+    paddingHorizontal: layout.screenPadding - 4,
+    paddingBottom: spacing.md,
+    position: 'relative',
+    overflow: 'hidden',
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 5,
+    elevation: 4,
+    zIndex: 10,
+  },
+  purpleGlow: {
+    position: 'absolute',
+    top: -35,
+    right: -25,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(139, 92, 246, 0.25)',
+  },
+  purpleHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    minHeight: 40,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headerTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    lineHeight: 22,
+    color: '#FFFFFF',
+  },
+  headerSubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: 'rgba(255, 255, 255, 0.84)',
+  },
+  scrollContent: {
+    paddingTop: spacing.md,
+  },
   banner: {
     marginBottom: spacing.md,
   },
@@ -595,6 +733,8 @@ const styles = StyleSheet.create({
   qrCard: {
     alignItems: 'center',
     gap: spacing.sm,
+    borderRadius: radius.md + 2,
+    padding: spacing.md + 2,
   },
   qrCaptureWrapper: {
     backgroundColor: '#FFFFFF',
@@ -603,16 +743,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   qrBox: {
-    width: 248,
-    height: 248,
+    width: 224,
+    height: 224,
     maxWidth: '100%',
-    borderRadius: radius.md,
+    borderRadius: radius.md + 2,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.line,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: spacing.sm,
+    marginVertical: spacing.xs + 2,
   },
   downloadBtn: {
     flexDirection: 'row',
@@ -624,7 +764,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.coralSoft,
     borderWidth: 1,
-    borderColor: 'rgba(255, 107, 74, 0.25)',
+    borderColor: 'rgba(77, 27, 140, 0.16)',
     marginTop: spacing.xs,
     marginBottom: spacing.xs,
   },
@@ -642,12 +782,12 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   qrImage: {
-    width: 220,
-    height: 220,
+    width: 200,
+    height: 200,
   },
   qrEmpty: {
-    width: 248,
-    height: 218,
+    width: 224,
+    height: 196,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
@@ -659,9 +799,9 @@ const styles = StyleSheet.create({
   },
   amount: {
     fontFamily: fonts.monoMedium,
-    fontSize: 30,
-    lineHeight: 38,
-    color: colors.ink,
+    fontSize: 26,
+    lineHeight: 33,
+    color: colors.coralDark,
   },
   instructions: {
     alignSelf: 'stretch',

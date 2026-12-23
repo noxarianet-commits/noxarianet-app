@@ -23,6 +23,7 @@ import {
   UpdateScreen,
 } from '@/components/system/SystemScreens';
 import { NotificationBar } from '@/components/ui/NotificationBar';
+import { SideAlertHost } from '@/components/ui/SideAlert';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { initNotifications } from '@/lib/notifications';
@@ -114,6 +115,7 @@ export default function RootLayout() {
                 <NavigationBar style="light" />
                 <BootstrapGate />
                 <NotificationBar />
+                <SideAlertHost />
               </ThemeProvider>
             </AuthProvider>
           </SafeAreaProvider>
@@ -221,10 +223,13 @@ function RootNavigator() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.paper },
-        animation: 'slide_from_right',
+        animation: 'fade_from_bottom',
+        animationDuration: 280,
+        gestureEnabled: true,
+        fullScreenGestureEnabled: true,
       }}
     >
-      <Stack.Screen name="index" />
+      <Stack.Screen name="index" options={{ animation: 'fade' }} />
       <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
       <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
       <Stack.Screen name="produk/[id]" />
@@ -232,14 +237,30 @@ function RootNavigator() {
       <Stack.Screen name="tagihan/[productId]" />
       <Stack.Screen name="pembayaran/[orderId]" />
       <Stack.Screen name="pesanan/[id]" />
-      <Stack.Screen name="topup/index" />
+      <Stack.Screen
+        name="topup/index"
+        options={{ animation: 'fade_from_bottom', animationDuration: 260 }}
+      />
       <Stack.Screen name="topup/[ref]" />
       <Stack.Screen name="saldo/riwayat" />
-      <Stack.Screen name="profil/edit" />
-      <Stack.Screen name="profil/password" />
-      <Stack.Screen name="bantuan" />
-      <Stack.Screen name="informasi" />
-      <Stack.Screen name="+not-found" />
+      <Stack.Screen
+        name="profil/edit"
+        options={{ animation: 'fade_from_bottom', animationDuration: 260 }}
+      />
+      <Stack.Screen
+        name="profil/password"
+        options={{ animation: 'fade_from_bottom', animationDuration: 260 }}
+      />
+      <Stack.Screen
+        name="bantuan"
+        options={{ animation: 'fade_from_bottom', animationDuration: 260 }}
+      />
+      <Stack.Screen
+        name="informasi"
+        options={{ animation: 'fade_from_bottom', animationDuration: 260 }}
+      />
+      <Stack.Screen name="flash-sale" />
+      <Stack.Screen name="+not-found" options={{ animation: 'fade' }} />
     </Stack>
   );
 }
@@ -253,6 +274,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.paper,
+    backgroundColor: colors.white,
   },
 });
