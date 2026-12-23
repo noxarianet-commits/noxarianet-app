@@ -2,7 +2,7 @@
   "expo": {
     "name": "Noxarianet",
     "slug": "noxarianet-store",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "platforms": [
       "android",
@@ -12,9 +12,10 @@
     "scheme": "noxarianet",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F8F7FC",
+    
     "android": {
       "package": "com.noxarianet.store",
-      "versionCode": 1,
+      "versionCode": 101,
       "allowBackup": false,
       "permissions": [
         "RECEIVE_BOOT_COMPLETED",
