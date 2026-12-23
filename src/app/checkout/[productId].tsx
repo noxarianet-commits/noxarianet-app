@@ -1,8 +1,16 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StatusBar as RNStatusBar,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { TextInput } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +27,7 @@ import { PrimaryButton, SecondaryButton } from '@/components/ui/Buttons';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ReceiptRow } from '@/components/ui/ReceiptRow';
 import { KeyboardScreen, Screen } from '@/components/ui/Screen';
+import { showSideAlert } from '@/components/ui/SideAlert';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { ErrorState, LoadingState } from '@/components/ui/States';
 import { TextField } from '@/components/ui/TextField';
@@ -46,14 +55,71 @@ import {
 } from '@/lib/products';
 import { isMandatoryValidationEnabled } from '@/lib/settings';
 import { savePaymentInfo } from '@/lib/storage';
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
+import { colors, fonts, layout, radius, spacing } from '@/theme/tokens';
 
 type PaymentType = 'balance' | 'gateway';
+
+const EWALLET_BRANDS: { match: RegExp; name: string }[] = [
+  { match: /\bdana\b/i, name: 'DANA' },
+  { match: /\bgo[\s-]?pay\b/i, name: 'GoPay' },
+  { match: /\bovo\b/i, name: 'OVO' },
+  { match: /\bshopee[\s-]?pay\b/i, name: 'ShopeePay' },
+  { match: /\blink[\s-]?aja\b/i, name: 'LinkAja' },
+  { match: /\bastra[\s-]?pay\b/i, name: 'AstraPay' },
+  { match: /\bi\.?saku\b/i, name: 'i.saku' },
+  { match: /\bsakuku\b/i, name: 'Sakuku' },
+  { match: /\bgrab\b/i, name: 'Grab' },
+  { match: /\bmaxim\b/i, name: 'Maxim' },
+  { match: /\bkaspro\b/i, name: 'KasPro' },
+];
+
+function getSmartFieldCopy(
+  product: Product,
+  field: { key: string; label: string; placeholder?: string },
+  isPrimaryTarget: boolean,
+) {
+  if (!isPrimaryTarget) {
+    return { label: field.label, placeholder: field.placeholder, hint: undefined };
+  }
+
+  const productName = cleanProductName(product.name);
+  const categoryName = cleanProductName(product.category);
+  const isPremiumApp = /aplikasi|premium/i.test(categoryName);
+  const isEWalletCategory = /wallet|dompet/i.test(categoryName);
+
+  if (isPremiumApp) {
+    return {
+      label: 'Catatan kepada Penjual (Opsional)',
+      placeholder: field.placeholder || 'Contoh: Email / catatan untuk penjual',
+      hint: 'Opsional — isi jika ada email atau catatan khusus untuk penjual.',
+    };
+  }
+
+  const matched = EWALLET_BRANDS.find((b) => b.match.test(productName));
+  if (matched) {
+    return {
+      label: `Nomor Tujuan ${matched.name}`,
+      placeholder: field.placeholder || `Contoh: 081234567890`,
+      hint: `Pastikan nomor terdaftar di akun ${matched.name} tujuan.`,
+    };
+  }
+
+  if (isEWalletCategory) {
+    return {
+      label: `Nomor Tujuan ${productName}`,
+      placeholder: field.placeholder || `Contoh: 081234567890`,
+      hint: `Pastikan nomor terdaftar di akun ${productName} tujuan.`,
+    };
+  }
+
+  return { label: field.label, placeholder: field.placeholder, hint: undefined };
+}
 
 type ValidationState = {
   valid: boolean;
   title: string;
   message: string;
+  accountName?: string;
   /** true = validasi dilewati server (produk tanpa cek ID / saklar admin off). */
   skipped?: boolean;
 };
@@ -63,6 +129,7 @@ export default function CheckoutScreen() {
     productId?: string;
     variantId?: string;
     vendor?: string;
+    prefillTarget?: string;
   }>();
 
   useSafeBack(params.productId ? `/produk/${params.productId}` : '/(tabs)/katalog');
@@ -125,6 +192,7 @@ export default function CheckoutScreen() {
       variant={match.variant}
       balance={balanceQuery.data?.balance ?? 0}
       balanceLoading={balanceQuery.isPending}
+      prefillTarget={params.prefillTarget}
     />
   );
 }
@@ -135,15 +203,21 @@ function CheckoutForm({
   variant,
   balance,
   balanceLoading,
+  prefillTarget,
 }: {
   product: Product;
   server: ProductServer;
   variant: ProductVariant;
   balance: number;
   balanceLoading: boolean;
+  prefillTarget?: string;
 }) {
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0,
+  );
   const configQuery = useAppConfig();
 
   const fieldDefs = useMemo(() => getVariantFields(variant), [variant]);
@@ -154,8 +228,18 @@ function CheckoutForm({
   const validationAvailable = Boolean(variant.validation?.available);
   const requiresValidation = validationAvailable && validationMandatory;
 
+  const targetKey =
+    fieldDefs.find((field) =>
+      ['customer_id', 'user_id', 'target', 'note'].includes(field.key),
+    )?.key || fieldDefs[0]?.key;
+
   const [fields, setFields] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fieldDefs.map((field) => [field.key, ''])),
+    Object.fromEntries(
+      fieldDefs.map((field) => [
+        field.key,
+        field.key === targetKey && prefillTarget ? prefillTarget : '',
+      ]),
+    ),
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [providerQty, setProviderQty] = useState('');
@@ -167,6 +251,8 @@ function CheckoutForm({
   const [submitting, setSubmitting] = useState(false);
 
   const openDenom = isOpenDenom(variant);
+  const isPremiumApp = /aplikasi|premium/i.test(cleanProductName(product.category));
+  const hasPrefilledTarget = Boolean(prefillTarget?.trim());
   const qty = Number(providerQty) || 0;
   const basePrice = variantPrice(variant);
   const total = openDenom ? qty + basePrice : basePrice;
@@ -178,11 +264,6 @@ function CheckoutForm({
     paymentType === 'balance' && !balanceLoading && insufficientBalance
       ? 'gateway'
       : paymentType;
-
-  const targetKey =
-    fieldDefs.find((field) =>
-      ['customer_id', 'user_id', 'target', 'note'].includes(field.key),
-    )?.key || fieldDefs[0]?.key;
 
   const updateField = (key: string, value: string) => {
     setFields((current) => ({ ...current, [key]: value }));
@@ -208,9 +289,16 @@ function CheckoutForm({
 
   const runValidation = async (): Promise<boolean> => {
     const errors: Record<string, string> = {};
-    for (const field of fieldDefs) {
-      if (field.required !== false && !fields[field.key]?.trim()) {
-        errors[field.key] = `${field.label} wajib diisi.`;
+    if (!isPremiumApp) {
+      for (const field of fieldDefs) {
+        if (field.required !== false && !fields[field.key]?.trim()) {
+          const smartLabel = getSmartFieldCopy(
+            product,
+            field,
+            field.key === targetKey,
+          ).label;
+          errors[field.key] = `${smartLabel} wajib diisi.`;
+        }
       }
     }
     setFieldErrors(errors);
@@ -218,10 +306,24 @@ function CheckoutForm({
     setFormErrorCode(undefined);
     setValidation(null);
 
-    if (Object.keys(errors).length) return false;
+    if (Object.keys(errors).length) {
+      const firstError = Object.values(errors)[0];
+      showSideAlert({
+        tone: 'warning',
+        title: 'Data belum lengkap',
+        message: firstError || 'Lengkapi data tujuan terlebih dahulu.',
+      });
+      return false;
+    }
     const customerId = targetKey ? fields[targetKey]?.trim() : '';
     if (!customerId) {
-      setFormError('Isi ID akun / nomor tujuan terlebih dahulu.');
+      const msg = 'Isi ID akun / nomor tujuan terlebih dahulu.';
+      setFormError(msg);
+      showSideAlert({
+        tone: 'warning',
+        title: 'Tujuan belum diisi',
+        message: msg,
+      });
       return false;
     }
 
@@ -242,6 +344,7 @@ function CheckoutForm({
         setValidation({
           valid: true,
           skipped,
+          accountName: !skipped && name ? String(name) : undefined,
           title: skipped ? 'Tanpa cek ID' : name ? 'ID akun ditemukan' : 'ID valid',
           message: skipped
             ? response.message ||
@@ -253,17 +356,29 @@ function CheckoutForm({
         return true;
       }
 
+      const errMsg = response.message || 'Periksa kembali ID akun yang kamu isi.';
       setValidation({
         valid: false,
         title: 'ID tidak valid',
-        message: response.message || 'Periksa kembali ID akun yang kamu isi.',
+        message: errMsg,
+      });
+      showSideAlert({
+        tone: 'danger',
+        title: 'ID tidak valid',
+        message: errMsg,
       });
       return false;
     } catch (error) {
+      const errMsg = getErrorMessage(error);
       setValidation({
         valid: false,
         title: 'Validasi gagal',
-        message: getErrorMessage(error),
+        message: errMsg,
+      });
+      showSideAlert({
+        tone: 'danger',
+        title: 'Validasi gagal',
+        message: errMsg,
       });
       return false;
     } finally {
@@ -278,31 +393,54 @@ function CheckoutForm({
     setFormErrorCode(undefined);
 
     const errors: Record<string, string> = {};
-    for (const field of fieldDefs) {
-      if (field.required !== false && !fields[field.key]?.trim()) {
-        errors[field.key] = `${field.label} wajib diisi.`;
+    if (!isPremiumApp) {
+      for (const field of fieldDefs) {
+        if (field.required !== false && !fields[field.key]?.trim()) {
+          const smartLabel = getSmartFieldCopy(
+            product,
+            field,
+            field.key === targetKey,
+          ).label;
+          errors[field.key] = `${smartLabel} wajib diisi.`;
+        }
       }
     }
     setFieldErrors(errors);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      const firstError = Object.values(errors)[0];
+      showSideAlert({
+        tone: 'warning',
+        title: 'Data belum lengkap',
+        message: firstError || 'Pastikan nomor tujuan atau catatan sudah diisi.',
+      });
+      return;
+    }
 
     if (openDenom) {
       if (!qty) {
-        setFormError('Masukkan nominal yang ingin dibeli.');
+        const msg = 'Masukkan nominal yang ingin dibeli.';
+        setFormError(msg);
+        showSideAlert({ tone: 'warning', title: 'Nominal kosong', message: msg });
         return;
       }
       if (minQty && qty < minQty) {
-        setFormError(`Nominal minimal ${formatRupiah(minQty)}.`);
+        const msg = `Nominal minimal ${formatRupiah(minQty)}.`;
+        setFormError(msg);
+        showSideAlert({ tone: 'warning', title: 'Nominal terlalu kecil', message: msg });
         return;
       }
       if (maxQty && qty > maxQty) {
-        setFormError(`Nominal maksimal ${formatRupiah(maxQty)}.`);
+        const msg = `Nominal maksimal ${formatRupiah(maxQty)}.`;
+        setFormError(msg);
+        showSideAlert({ tone: 'warning', title: 'Nominal melebihi batas', message: msg });
         return;
       }
     }
 
     if (effectivePaymentType === 'balance' && insufficientBalance) {
-      setFormError('Saldo tidak mencukupi. Pilih QRIS atau top up dulu.');
+      const msg = 'Saldo tidak mencukupi. Pilih QRIS atau top up dulu.';
+      setFormError(msg);
+      showSideAlert({ tone: 'warning', title: 'Saldo tidak cukup', message: msg });
       return;
     }
 
@@ -352,8 +490,14 @@ function CheckoutForm({
         params: { orderId: created.order_id },
       });
     } catch (error) {
-      setFormError(getErrorMessage(error));
+      const errMsg = getErrorMessage(error);
+      setFormError(errMsg);
       setFormErrorCode(getErrorCode(error));
+      showSideAlert({
+        tone: 'danger',
+        title: 'Layanan bermasalah',
+        message: errMsg,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -361,13 +505,42 @@ function CheckoutForm({
 
   return (
     <KeyboardScreen>
-      <Screen padded>
-        <AppHeader title="Checkout" subtitle={product.name} />
+      <Screen
+        edges={['left', 'right']}
+        safeStyle={{ backgroundColor: colors.coral }}
+        style={styles.screenBody}
+      >
+        <StatusBar style="light" />
+        <View style={[styles.purpleBar, { paddingTop: topInset + 8 }]}>
+          <View style={styles.purpleGlow} pointerEvents="none" />
+          <View style={styles.purpleHeaderRow}>
+            <Pressable
+              onPress={() => {
+                if (router.canGoBack()) router.back();
+                else router.replace('/(tabs)/katalog');
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Kembali"
+              style={({ pressed }) => [styles.backBtn, pressed && styles.paymentPressed]}
+            >
+              <MaterialCommunityIcons name="arrow-left" size={20} color="#FFFFFF" />
+            </Pressable>
+            <View style={styles.headerTitleWrap}>
+              <AppText style={styles.headerTitle} numberOfLines={1}>
+                Checkout
+              </AppText>
+              <AppText style={styles.headerSubtitle} numberOfLines={1}>
+                {cleanProductName(product.name)}
+              </AppText>
+            </View>
+          </View>
+        </View>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, styles.paddedContent]}
         >
           <View style={styles.productRow}>
             <View style={styles.productCopy}>
@@ -416,46 +589,39 @@ function CheckoutForm({
             />
           ) : null}
 
-          <SurfaceCard style={styles.sectionCard}>
-            <AppText variant="labelSmall" color={colors.muted} style={styles.eyebrow}>
-              01 / TUJUAN
-            </AppText>
-            <AppText variant="titleLarge">Isi data akun</AppText>
-            <AppText variant="bodySmall" color={colors.muted}>
-              Pastikan ID dan server benar. Pesanan yang sudah diproses tidak
-              dapat dibatalkan.
-            </AppText>
-
-            <View style={styles.fields}>
-              {fieldDefs.map((field) => (
-                <TextField
-                  key={field.key}
-                  label={field.label}
-                  value={fields[field.key] || ''}
-                  onChangeText={(value) => updateField(field.key, value)}
-                  keyboardType={
-                    field.type === 'number' ? 'number-pad' : 'default'
-                  }
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  errorText={fieldErrors[field.key]}
-                  placeholder={field.placeholder}
-                  left={
-                    <TextInput.Icon
-                      icon={
-                        field.key === 'zone_id'
-                          ? 'server-network-outline'
-                          : 'account-outline'
-                      }
-                      color={colors.muted}
-                    />
-                  }
+          {hasPrefilledTarget ? (
+            <SurfaceCard style={styles.sectionCard}>
+              <View style={styles.prefillHeader}>
+                <AppText variant="titleSmall" style={styles.sectionHeading}>
+                  Konfirmasi Nomor Tujuan
+                </AppText>
+                <Pressable
+                  onPress={() => router.back()}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.changeLink, pressed && styles.paymentPressed]}
+                >
+                  <AppText variant="labelMedium" style={styles.changeLinkText}>
+                    Ubah
+                  </AppText>
+                </Pressable>
+              </View>
+              <View style={styles.prefillNumberBox}>
+                <MaterialCommunityIcons
+                  name="check-circle-outline"
+                  size={18}
+                  color={colors.teal}
                 />
-              ))}
-            </View>
-
-            {requiresValidation ? (
-              <>
+                <View style={styles.prefillCopy}>
+                  <AppText variant="bodySmall" color={colors.muted}>
+                    Pastikan nomor tujuan sudah benar:
+                  </AppText>
+                  <AppText style={styles.prefillNumberText} numberOfLines={1}>
+                    {targetKey ? fields[targetKey] : prefillTarget}
+                  </AppText>
+                </View>
+              </View>
+              {requiresValidation ? (
                 <SecondaryButton
                   onPress={() => void runValidation()}
                   loading={validating}
@@ -464,35 +630,89 @@ function CheckoutForm({
                 >
                   Cek ID akun
                 </SecondaryButton>
-                {!validation ? (
-                  <AppText variant="bodySmall" color={colors.muted}>
-                    ID akun akan dicek otomatis saat kamu membuat pesanan.
-                  </AppText>
-                ) : null}
-              </>
-            ) : validationAvailable ? (
-              <InfoBanner
-                tone="warning"
-                title="Cek ID dinonaktifkan sementara"
-                message="Pengecekan ID ke penyedia sedang dinonaktifkan sementara oleh admin. Pesanan tetap diproses — mohon pastikan ID yang kamu masukkan sudah benar."
-              />
-            ) : null}
+              ) : null}
+              {requiresValidation && validation ? (
+                <InfoBanner
+                  tone={validation.valid ? 'success' : 'danger'}
+                  title={validation.title}
+                  message={validation.message}
+                />
+              ) : null}
+            </SurfaceCard>
+          ) : (
+            <SurfaceCard style={styles.sectionCard}>
+              <AppText variant="titleSmall" style={styles.sectionHeading}>
+                {isPremiumApp ? 'Catatan kepada Penjual (Opsional)' : 'Data Tujuan'}
+              </AppText>
 
-            {requiresValidation && validation ? (
-              <InfoBanner
-                tone={validation.valid ? 'success' : 'danger'}
-                title={validation.title}
-                message={validation.message}
-              />
-            ) : null}
-          </SurfaceCard>
+              <View style={styles.fields}>
+                {fieldDefs.map((field) => {
+                  const smartCopy = getSmartFieldCopy(
+                    product,
+                    field,
+                    field.key === targetKey,
+                  );
+                  return (
+                    <TextField
+                      key={field.key}
+                      label={smartCopy.label}
+                      value={fields[field.key] || ''}
+                      onChangeText={(value) => updateField(field.key, value)}
+                      keyboardType={
+                        field.type === 'number' ? 'number-pad' : 'default'
+                      }
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      errorText={fieldErrors[field.key]}
+                      placeholder={smartCopy.placeholder}
+                      hint={smartCopy.hint}
+                      left={
+                        <TextInput.Icon
+                          icon={
+                            field.key === 'zone_id'
+                              ? 'server-network-outline'
+                              : 'account-outline'
+                          }
+                          color={colors.muted}
+                        />
+                      }
+                    />
+                  );
+                })}
+              </View>
+
+              {requiresValidation ? (
+                <SecondaryButton
+                  onPress={() => void runValidation()}
+                  loading={validating}
+                  disabled={validating || submitting}
+                  icon="account-check-outline"
+                >
+                  Cek ID akun
+                </SecondaryButton>
+              ) : validationAvailable ? (
+                <InfoBanner
+                  tone="warning"
+                  title="Cek ID dinonaktifkan sementara"
+                  message="Pastikan ID yang kamu masukkan sudah benar sebelum melanjutkan."
+                />
+              ) : null}
+
+              {requiresValidation && validation ? (
+                <InfoBanner
+                  tone={validation.valid ? 'success' : 'danger'}
+                  title={validation.title}
+                  message={validation.message}
+                />
+              ) : null}
+            </SurfaceCard>
+          )}
 
           {openDenom ? (
             <SurfaceCard style={styles.sectionCard}>
-              <AppText variant="labelSmall" color={colors.muted} style={styles.eyebrow}>
-                02 / NOMINAL
+              <AppText variant="titleSmall" style={styles.sectionHeading}>
+                Nominal Pembelian
               </AppText>
-              <AppText variant="titleLarge">Masukkan nominal</AppText>
               <TextField
                 label="Nominal"
                 value={providerQty}
@@ -503,21 +723,17 @@ function CheckoutForm({
                 left={<TextInput.Icon icon="cash" color={colors.muted} />}
                 hint={
                   minQty || maxQty
-                    ? `Rentang ${formatRupiah(minQty)} – ${formatRupiah(maxQty)}`
-                    : 'Masukkan nominal sesuai kebutuhan.'
+                    ? `Rentang ${formatRupiah(minQty)} – ${formatRupiah(maxQty)} · Biaya layanan ${formatRupiah(basePrice)}`
+                    : `Biaya layanan ${formatRupiah(basePrice)}`
                 }
               />
-              <AppText variant="bodySmall" color={colors.muted}>
-                Total dibayar = nominal + biaya layanan {formatRupiah(basePrice)}.
-              </AppText>
             </SurfaceCard>
           ) : null}
 
           <SurfaceCard style={styles.sectionCard}>
-            <AppText variant="labelSmall" color={colors.muted} style={styles.eyebrow}>
-              {openDenom ? '03 / PEMBAYARAN' : '02 / PEMBAYARAN'}
+            <AppText variant="titleSmall" style={styles.sectionHeading}>
+              Metode Pembayaran
             </AppText>
-            <AppText variant="titleLarge">Pilih metode bayar</AppText>
 
             <PaymentOption
               title="Saldo Noxarianet"
@@ -555,13 +771,24 @@ function CheckoutForm({
           </SurfaceCard>
 
           <SurfaceCard style={styles.sectionCard}>
-            <AppText variant="labelSmall" color={colors.muted} style={styles.eyebrow}>
-              RINGKASAN
+            <AppText variant="titleSmall" style={styles.sectionHeading}>
+              Ringkasan
             </AppText>
             <ReceiptRow label="Produk" value={cleanProductName(product.name)} />
-            <ReceiptRow label="Nominal" value={cleanProductName(variant.name)} />
+            <ReceiptRow label="Item" value={cleanProductName(variant.name)} />
             {targetKey && fields[targetKey] ? (
-              <ReceiptRow label="Tujuan" value={fields[targetKey]} mono />
+              <ReceiptRow
+                label={isPremiumApp ? 'Catatan' : 'Tujuan'}
+                value={fields[targetKey]}
+                mono={!isPremiumApp}
+              />
+            ) : null}
+            {validation?.valid && validation.accountName ? (
+              <ReceiptRow
+                label="Atas Nama"
+                value={validation.accountName}
+                strong
+              />
             ) : null}
             {openDenom ? (
               <ReceiptRow label="Nominal beli" value={formatRupiah(qty)} />
@@ -575,11 +802,6 @@ function CheckoutForm({
               strong
               valueColor={colors.coralDark}
             />
-            {effectivePaymentType === 'gateway' ? (
-              <AppText variant="bodySmall" color={colors.muted}>
-                Kode unik atau biaya gateway dapat ditambahkan pada invoice QRIS.
-              </AppText>
-            ) : null}
           </SurfaceCard>
         </ScrollView>
 
@@ -656,13 +878,15 @@ function PaymentOption({
       <View style={styles.paymentIcon}>
         <MaterialCommunityIcons
           name={icon}
-          size={22}
+          size={19}
           color={colors.coralDark}
         />
       </View>
       <View style={styles.paymentCopy}>
         <View style={styles.paymentTitleRow}>
-          <AppText variant="titleMedium">{title}</AppText>
+          <AppText variant="titleSmall" style={styles.paymentTitle}>
+            {title}
+          </AppText>
           {badge ? (
             <View style={styles.paymentBadge}>
               <AppText variant="labelSmall" color={colors.tealInk}>
@@ -686,121 +910,224 @@ function PaymentOption({
 }
 
 const styles = StyleSheet.create({
+  screenBody: {
+    flex: 1,
+    backgroundColor: colors.paper,
+  },
+  purpleBar: {
+    backgroundColor: colors.coral,
+    paddingHorizontal: layout.screenPadding - 4,
+    paddingBottom: spacing.md,
+    position: 'relative',
+    overflow: 'hidden',
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 5,
+    elevation: 4,
+    zIndex: 10,
+  },
+  purpleGlow: {
+    position: 'absolute',
+    top: -35,
+    right: -25,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(139, 92, 246, 0.25)',
+  },
+  purpleHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    minHeight: 40,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headerTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    lineHeight: 22,
+    color: '#FFFFFF',
+  },
+  headerSubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: 'rgba(255, 255, 255, 0.84)',
+  },
+  paddedContent: {
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.xs,
+  },
   content: {
-    paddingBottom: spacing.lg,
-    gap: spacing.base,
+    paddingBottom: spacing.md,
+    gap: spacing.md,
   },
   productRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.base,
+    gap: spacing.sm + 2,
     marginTop: spacing.xs,
-    padding: spacing.base,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderWidth: 1.2,
-    borderColor: 'rgba(231, 226, 241, 0.9)',
-    borderRadius: 18,
-    shadowColor: '#4D1B8C',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  productCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  productTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 17,
-    lineHeight: 23,
-    color: colors.ink,
-  },
-  priceTag: {
-    alignItems: 'flex-end',
-    gap: 2,
-    backgroundColor: 'rgba(244, 238, 253, 0.8)',
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.md,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(77, 27, 140, 0.15)',
-    borderRadius: 14,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    flexShrink: 0,
-  },
-  priceTagValue: {
-    fontFamily: fonts.monoMedium,
-    fontSize: 14,
-    color: colors.coralDark,
-  },
-  sectionCard: {
-    gap: spacing.md,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    borderWidth: 1.2,
-    borderColor: 'rgba(231, 226, 241, 0.85)',
-    shadowColor: '#4D1B8C',
+    borderColor: colors.line,
+    borderRadius: radius.md + 2,
+    shadowColor: colors.coralDark,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 1,
   },
-  eyebrow: {
-    letterSpacing: 1.2,
+  productCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  productTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 15.5,
+    lineHeight: 21,
+    color: colors.ink,
+  },
+  priceTag: {
+    alignItems: 'flex-end',
+    gap: 1,
+    backgroundColor: colors.coralSoft,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
+    flexShrink: 0,
+  },
+  priceTagValue: {
+    fontFamily: fonts.monoMedium,
+    fontSize: 13,
+    color: colors.coralDark,
+  },
+  sectionCard: {
+    gap: spacing.sm + 2,
+    padding: spacing.md + 2,
+    borderRadius: radius.md + 2,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  sectionHeading: {
+    fontFamily: fonts.bold,
+    fontSize: 14.5,
+    color: colors.ink,
+  },
+  prefillHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  changeLink: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.coralSoft,
+  },
+  changeLinkText: {
+    fontFamily: fonts.bold,
+    fontSize: 11.5,
+    color: colors.coralDark,
+  },
+  prefillNumberBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    backgroundColor: '#F4FBF9',
+    borderWidth: 1,
+    borderColor: '#C5EFE8',
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+  },
+  prefillCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  prefillNumberText: {
+    fontFamily: fonts.monoMedium,
+    fontSize: 15,
+    color: colors.ink,
   },
   fields: {
-    gap: spacing.md,
+    gap: spacing.sm + 2,
   },
   summaryDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.line,
-    marginVertical: spacing.xs,
+    marginVertical: 2,
   },
   payment: {
-    minHeight: 68,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: 'rgba(231, 226, 241, 0.85)',
-    backgroundColor: 'rgba(248, 246, 252, 0.6)',
+    gap: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: '#FAF9FD',
   },
   paymentSelected: {
-    borderColor: colors.coralDark,
-    backgroundColor: 'rgba(244, 238, 253, 0.95)',
+    borderColor: colors.coral,
+    backgroundColor: '#F5EFFD',
     borderWidth: 1.5,
-    shadowColor: '#4D1B8C',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
   },
   paymentDisabled: {
-    opacity: 0.6,
+    opacity: 0.55,
   },
   paymentPressed: {
-    opacity: 0.75,
+    opacity: 0.82,
+    transform: [{ scale: 0.98 }],
   },
   paymentIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: 'rgba(77, 27, 140, 0.08)',
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.coralSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   paymentCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 1,
   },
   paymentTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
+  },
+  paymentTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    color: colors.ink,
   },
   paymentBadge: {
     backgroundColor: colors.tealSoft,
@@ -833,8 +1160,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
+    paddingHorizontal: layout.screenPadding,
     paddingTop: spacing.md,
     marginTop: spacing.sm,
+    backgroundColor: colors.paper,
   },
   footerTotal: {
     flex: 1,

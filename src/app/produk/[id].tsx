@@ -1,7 +1,15 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StatusBar as RNStatusBar,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppHeader } from '@/components/ui/AppHeader';
@@ -10,11 +18,15 @@ import { PrimaryButton } from '@/components/ui/Buttons';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { showSideAlert } from '@/components/ui/SideAlert';
 import { ProductDetailSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState, LoadingState } from '@/components/ui/States';
 import { UnderlineTabs } from '@/components/ui/Tabs';
 import { ProductArtwork } from '@/components/product/ProductArtwork';
-import { VariantRow } from '@/components/product/VariantRow';
+import { VariantGridCard, VariantRow } from '@/components/product/VariantRow';
+import { TextField } from '@/components/ui/TextField';
+import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { TextInput } from 'react-native-paper';
 import { useSafeBack } from '@/hooks/useBackHandler';
 import { useProduct } from '@/hooks/useProduct';
 import { formatRupiah } from '@/lib/format';
@@ -29,7 +41,21 @@ import {
   isPostpaidProduct,
   vendorLabel,
 } from '@/lib/products';
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
+import { colors, fonts, layout, radius, spacing } from '@/theme/tokens';
+
+const EWALLET_BRANDS: { match: RegExp; name: string }[] = [
+  { match: /\bdana\b/i, name: 'DANA' },
+  { match: /\bgo[\s-]?pay\b/i, name: 'GoPay' },
+  { match: /\bovo\b/i, name: 'OVO' },
+  { match: /\bshopee[\s-]?pay\b/i, name: 'ShopeePay' },
+  { match: /\blink[\s-]?aja\b/i, name: 'LinkAja' },
+  { match: /\bastra[\s-]?pay\b/i, name: 'AstraPay' },
+  { match: /\bi\.?saku\b/i, name: 'i.saku' },
+  { match: /\bsakuku\b/i, name: 'Sakuku' },
+  { match: /\bgrab\b/i, name: 'Grab' },
+  { match: /\bmaxim\b/i, name: 'Maxim' },
+  { match: /\bkaspro\b/i, name: 'KasPro' },
+];
 
 export default function ProductDetailScreen() {
   useSafeBack('/(tabs)/katalog');
@@ -37,9 +63,16 @@ export default function ProductDetailScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const productQuery = useProduct(params.id);
   const insets = useSafeAreaInsets();
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) : 0,
+  );
 
   const [serverIndex, setServerIndex] = useState(0);
   const [variantId, setVariantId] = useState<string | null>(null);
+  const [variantSearch, setVariantSearch] = useState('');
+  const [ewalletNumber, setEwalletNumber] = useState('');
+  const [ewalletError, setEwalletError] = useState<string | undefined>();
 
   const product = productQuery.data;
   const isPostpaid = isPostpaidProduct(product);
@@ -57,9 +90,19 @@ export default function ProductDetailScreen() {
     return server ? getServerVariants(server) : [];
   }, [product, isPostpaid, server]);
 
-  const selectedVariant =
-    variants.find((variant) => String(variant.id) === variantId) ||
-    variants[0];
+  const filteredVariants = useMemo(() => {
+    const q = variantSearch.trim().toLowerCase();
+    if (!q) return variants;
+    return variants.filter((v) =>
+      cleanProductName(v.name).toLowerCase().includes(q),
+    );
+  }, [variants, variantSearch]);
+
+  const isPremiumApp = /aplikasi|premium/i.test(cleanProductName(product?.category));
+  const useGridLayout = !isPostpaid && !isPremiumApp && variants.length > 2;
+  const selectedVariant = variantId
+    ? variants.find((variant) => String(variant.id) === variantId) ?? null
+    : null;
   const activeVariantId = selectedVariant ? String(selectedVariant.id) : null;
 
   const serverItems = useMemo(
@@ -72,19 +115,48 @@ export default function ProductDetailScreen() {
   );
 
   const goToCheckout = () => {
-    if (!product || !server || !selectedVariant || isPostpaid) return;
+    if (!selectedVariant) {
+      showSideAlert({
+        tone: 'warning',
+        title: 'Produk belum dipilih',
+        message: 'Silakan pilih nominal atau paket produk terlebih dahulu.',
+      });
+      return;
+    }
+    if (isEWalletProduct && !ewalletNumber.trim()) {
+      const msg = `Nomor Tujuan ${ewalletBrand} wajib diisi.`;
+      setEwalletError(msg);
+      showSideAlert({
+        tone: 'warning',
+        title: 'Nomor tujuan kosong',
+        message: msg,
+      });
+      return;
+    }
+    if (!product || !server || isPostpaid) return;
     router.push({
       pathname: '/checkout/[productId]',
       params: {
         productId: String(server.product_id),
         variantId: String(selectedVariant.id),
         vendor: server.vendor,
+        ...(isEWalletProduct && ewalletNumber.trim()
+          ? { prefillTarget: ewalletNumber.trim() }
+          : {}),
       },
     });
   };
 
   const goToBill = () => {
-    if (!product || !selectedVariant) return;
+    if (!selectedVariant) {
+      showSideAlert({
+        tone: 'warning',
+        title: 'Tagihan belum dipilih',
+        message: 'Silakan pilih jenis tagihan terlebih dahulu.',
+      });
+      return;
+    }
+    if (!product) return;
     router.push({
       pathname: '/tagihan/[productId]',
       params: {
@@ -125,14 +197,50 @@ export default function ProductDetailScreen() {
 
   const cleanName = cleanProductName(product.name);
   const cleanCat = cleanProductName(product.category);
+  const isEWalletProduct =
+    /wallet|dompet/i.test(cleanCat) ||
+    /\b(dana|gopay|go[\s-]?pay|ovo|shopeepay|shopee[\s-]?pay|linkaja|link[\s-]?aja|astrapay|isaku|i\.?saku|sakuku)\b/i.test(
+      cleanName,
+    );
+  const ewalletBrand =
+    EWALLET_BRANDS.find((b) => b.match.test(cleanName))?.name ?? cleanName;
 
   return (
-    <Screen padded>
-      <AppHeader title="Detail produk" subtitle={cleanCat} />
+    <Screen
+      edges={['left', 'right']}
+      safeStyle={{ backgroundColor: colors.coral }}
+      style={styles.screenBody}
+    >
+      <StatusBar style="light" />
+      <View style={[styles.purpleBar, { paddingTop: topInset + 8 }]}>
+        <View style={styles.purpleGlow} pointerEvents="none" />
+        <View style={styles.purpleHeaderRow}>
+          <Pressable
+            onPress={() => {
+              if (router.canGoBack()) router.back();
+              else router.replace('/(tabs)/katalog');
+            }}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
+            style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+          >
+            <MaterialCommunityIcons name="arrow-left" size={20} color="#FFFFFF" />
+          </Pressable>
+          <View style={styles.headerTitleWrap}>
+            <AppText style={styles.headerTitle} numberOfLines={1}>
+              Detail produk
+            </AppText>
+            <AppText style={styles.headerSubtitle} numberOfLines={1}>
+              {cleanCat}
+            </AppText>
+          </View>
+        </View>
+      </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, styles.paddedContent]}
       >
         <View style={styles.hero}>
           <View style={styles.media}>
@@ -254,6 +362,7 @@ export default function ProductDetailScreen() {
                     if (index >= 0) {
                       setServerIndex(index);
                       setVariantId(null);
+                      setVariantSearch('');
                     }
                   }}
                 />
@@ -271,30 +380,96 @@ export default function ProductDetailScreen() {
               </View>
             )}
 
+            {isEWalletProduct ? (
+              <SurfaceCard style={styles.ewalletCard}>
+                <AppText variant="titleSmall" style={styles.ewalletCardTitle}>
+                  Nomor Tujuan {ewalletBrand}
+                </AppText>
+                <TextField
+                  label={`Nomor Tujuan ${ewalletBrand}`}
+                  value={ewalletNumber}
+                  onChangeText={(value) => {
+                    setEwalletNumber(value.replace(/\D/g, '').slice(0, 16));
+                    if (ewalletError) setEwalletError(undefined);
+                  }}
+                  keyboardType="number-pad"
+                  placeholder="Contoh: 081234567890"
+                  hint={`Pastikan nomor terdaftar di akun ${ewalletBrand} tujuan.`}
+                  errorText={ewalletError}
+                  left={<TextInput.Icon icon="wallet-outline" color={colors.coral} />}
+                />
+              </SurfaceCard>
+            ) : null}
+
             <View style={styles.section}>
               <SectionHeader
                 eyebrow="Nominal"
                 title="Pilih produk"
                 actionLabel={`${variants.length} pilihan`}
               />
-              <View style={styles.variantList}>
-                {variants.length ? (
-                  variants.map((variant) => (
+
+              {!isEWalletProduct && variants.length > 6 ? (
+                <TextField
+                  placeholder="Cari nominal (contoh: 86, 100rb, weekly)…"
+                  value={variantSearch}
+                  onChangeText={setVariantSearch}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  left={<TextInput.Icon icon="magnify" color={colors.muted} />}
+                  right={
+                    variantSearch ? (
+                      <TextInput.Icon
+                        icon="close-circle"
+                        color={colors.muted}
+                        forceTextInputFocus={false}
+                        onPress={() => setVariantSearch('')}
+                      />
+                    ) : undefined
+                  }
+                />
+              ) : null}
+
+              {variants.length === 0 ? (
+                <InfoBanner
+                  tone="warning"
+                  title="Stok kosong"
+                  message="Belum ada nominal yang tersedia di server ini. Coba pilih server lain."
+                />
+              ) : filteredVariants.length === 0 ? (
+                <InfoBanner
+                  tone="info"
+                  title="Nominal tidak ditemukan"
+                  message={`Tidak ada pilihan yang cocok dengan "${variantSearch}".`}
+                />
+              ) : useGridLayout ? (
+                <View style={styles.variantGrid}>
+                  {filteredVariants.map((variant) => (
+                    <View
+                      key={`${server.vendor}-${variant.id}`}
+                      style={styles.variantGridItem}
+                    >
+                      <VariantGridCard
+                        variant={variant}
+                        selected={String(variant.id) === activeVariantId}
+                        hideStock={isEWalletProduct}
+                        onPress={() => setVariantId(String(variant.id))}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <View style={styles.variantList}>
+                  {filteredVariants.map((variant) => (
                     <VariantRow
                       key={`${server.vendor}-${variant.id}`}
                       variant={variant}
                       selected={String(variant.id) === activeVariantId}
+                      hideStock={isEWalletProduct}
                       onPress={() => setVariantId(String(variant.id))}
                     />
-                  ))
-                ) : (
-                  <InfoBanner
-                    tone="warning"
-                    title="Stok kosong"
-                    message="Belum ada nominal yang tersedia di server ini. Coba pilih server lain."
-                  />
-                )}
-              </View>
+                  ))}
+                </View>
+              )}
             </View>
 
             {selectedVariant?.note ? (
@@ -336,7 +511,6 @@ export default function ProductDetailScreen() {
         </View>
         <PrimaryButton
           fullWidth={false}
-          disabled={!selectedVariant}
           onPress={isPostpaid ? goToBill : goToCheckout}
           style={styles.cta}
         >
@@ -348,6 +522,71 @@ export default function ProductDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  screenBody: {
+    flex: 1,
+    backgroundColor: colors.paper,
+  },
+  purpleBar: {
+    backgroundColor: colors.coral,
+    paddingHorizontal: layout.screenPadding - 4,
+    paddingBottom: spacing.md,
+    position: 'relative',
+    overflow: 'hidden',
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 5,
+    elevation: 4,
+    zIndex: 10,
+  },
+  purpleGlow: {
+    position: 'absolute',
+    top: -35,
+    right: -25,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(139, 92, 246, 0.25)',
+  },
+  purpleHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    minHeight: 40,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  pressed: {
+    opacity: 0.75,
+    transform: [{ scale: 0.95 }],
+  },
+  headerTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    lineHeight: 22,
+    color: '#FFFFFF',
+  },
+  headerSubtitle: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: 'rgba(255, 255, 255, 0.84)',
+  },
+  paddedContent: {
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.md,
+  },
   content: {
     paddingBottom: spacing.xl,
     gap: spacing.base,
@@ -429,8 +668,30 @@ const styles = StyleSheet.create({
   section: {
     gap: spacing.md,
   },
+  ewalletCard: {
+    gap: spacing.sm,
+    padding: spacing.md + 2,
+    borderRadius: radius.md + 2,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  ewalletCardTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    color: colors.ink,
+  },
   variantList: {
     gap: spacing.sm,
+  },
+  variantGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.sm,
+  },
+  variantGridItem: {
+    width: '48.5%',
   },
   footer: {
     flexDirection: 'row',
@@ -438,8 +699,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
+    paddingHorizontal: layout.screenPadding,
     paddingTop: spacing.md,
     marginTop: spacing.sm,
+    backgroundColor: colors.paper,
   },
   footerPrice: {
     flex: 1,

@@ -3,6 +3,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppHeader } from '@/components/ui/AppHeader';
 import { AppText } from '@/components/ui/AppText';
+import { CsWarningBanner } from '@/components/ui/CsWarningBanner';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { ScreenScroll } from '@/components/ui/Screen';
 import { SurfaceCard } from '@/components/ui/SurfaceCard';
@@ -76,6 +77,8 @@ export default function SupportScreen() {
           message="Admin belum mengatur nomor WhatsApp CS. Coba lagi nanti atau gunakan grup WhatsApp jika tersedia."
         />
       )}
+
+      <CsWarningBanner style={styles.warningBanner} />
 
       {groupUrl ? (
         <SurfaceCard padded={false}>
@@ -151,19 +154,16 @@ export default function SupportScreen() {
         <View style={styles.securityBox}>
           <MaterialCommunityIcons
             name="shield-check-outline"
-            size={14}
-            color={colors.muted}
+            size={16}
+            color={colors.teal}
             style={styles.securityIcon}
           />
           <AppText
             variant="bodySmall"
-            color={colors.muted}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.82}
+            color={colors.mutedStrong}
             style={styles.securityText}
           >
-            CS tidak pernah meminta password atau kode OTP akunmu.
+            CS resmi Noxarianet hanya 085199605580 dan tidak pernah meminta PIN atau OTP.
           </AppText>
         </View>
       </View>
@@ -235,6 +235,10 @@ const styles = StyleSheet.create({
     marginTop: spacing.base,
     gap: spacing.md,
   },
+  warningBanner: {
+    marginTop: spacing.base,
+    marginBottom: spacing.base,
+  },
   eyebrow: {
     letterSpacing: 1.2,
   },
@@ -265,23 +269,27 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   securityBox: {
+    width: '100%',
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    maxWidth: '100%',
-    alignSelf: 'center',
-    paddingHorizontal: spacing.xs,
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
   },
   securityIcon: {
     flexShrink: 0,
+    marginTop: 1,
   },
   securityText: {
-    fontSize: 11,
-    lineHeight: 16,
-    letterSpacing: -0.1,
-    color: colors.muted,
-    textAlign: 'center',
-    flexShrink: 1,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 11.5,
+    lineHeight: 16.5,
+    color: colors.mutedStrong,
+    textAlign: 'left',
   },
 });

@@ -66,6 +66,7 @@ export function ReceiptModal({ visible, onClose, order }: ReceiptModalProps) {
   const paymentMethod = formatReceiptPaymentMethod(order.payment_type);
   const formattedTime = formatFullReceiptDateTime(order.timestamp);
   const isSuccess = order.status === 'COMPLETED';
+  const shortInvoice = (order.id || 'NOXARIANET').slice(0, 14).toUpperCase();
 
   // Format teks rapi untuk Clipboard
   const generateReceiptText = () => {
@@ -268,7 +269,7 @@ export function ReceiptModal({ visible, onClose, order }: ReceiptModalProps) {
               collapsable={false}
               style={styles.receiptPaper}
             >
-              {/* Background Watermark Anti-Counterfeit (DANA Style) */}
+              {/* Background Watermark Halus (NOXARIANET + Invoice) */}
               <View
                 style={styles.watermarkLayer}
                 pointerEvents="none"
@@ -277,17 +278,21 @@ export function ReceiptModal({ visible, onClose, order }: ReceiptModalProps) {
                 {WATERMARK_ROWS.map((idx) => (
                   <View key={idx} style={styles.watermarkRow}>
                     <AppText style={styles.watermarkText}>NOXARIANET</AppText>
-                    <AppText style={styles.watermarkText}>NOXARIANET</AppText>
+                    <AppText style={styles.watermarkSubText}>{shortInvoice}</AppText>
                     <AppText style={styles.watermarkText}>NOXARIANET</AppText>
                   </View>
                 ))}
               </View>
 
-              {/* Header Struk */}
-              <View style={styles.receiptHeader}>
-                <AppLogo size={42} />
-                <AppText style={styles.receiptBrand}>NOXARIANET</AppText>
-                <AppText style={styles.receiptSub}>BUKTI TRANSAKSI RESMI</AppText>
+              {/* Header Ungu Noxarianet */}
+              <View style={styles.securityTopBand}>
+                <View style={styles.receiptHeader}>
+                  <View style={styles.headerLogoBadge}>
+                    <AppLogo size={34} rounded />
+                  </View>
+                  <AppText style={styles.receiptBrand}>NOXARIANET</AppText>
+                  <AppText style={styles.receiptSub}>BUKTI TRANSAKSI RESMI</AppText>
+                </View>
               </View>
 
               {/* Status Badge */}
@@ -431,9 +436,16 @@ export function ReceiptModal({ visible, onClose, order }: ReceiptModalProps) {
               </SecondaryButton>
 
               {/* Keterangan Bantuan */}
-              <AppText variant="bodySmall" style={styles.actionsHint}>
-                Gunakan &quot;Simpan Foto Struk&quot; untuk galeri, atau &quot;Salin Teks&quot; untuk pesan chat.
-              </AppText>
+              <View style={styles.actionsHintBox}>
+                <MaterialCommunityIcons
+                  name="information-outline"
+                  size={15}
+                  color="rgba(255, 255, 255, 0.9)"
+                />
+                <AppText variant="bodySmall" style={styles.actionsHint}>
+                  Simpan foto struk untuk galeri, atau salin teks untuk dikirim ke chat.
+                </AppText>
+              </View>
 
               {/* Tombol Tutup */}
               <Pressable
@@ -441,6 +453,7 @@ export function ReceiptModal({ visible, onClose, order }: ReceiptModalProps) {
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
               >
+                <MaterialCommunityIcons name="close" size={17} color="#FFFFFF" />
                 <AppText style={styles.closeBtnText}>Tutup Struk</AppText>
               </Pressable>
             </View>
@@ -523,38 +536,63 @@ const styles = StyleSheet.create({
     justifyContent: 'space-evenly',
     alignItems: 'center',
     transform: [{ rotate: '-22deg' }],
-    opacity: 0.05,
+    opacity: 0.055,
     zIndex: 0,
   },
   watermarkRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 32,
+    gap: 24,
   },
   watermarkText: {
     fontFamily: fonts.extraBold,
-    fontSize: 18,
-    letterSpacing: 3,
+    fontSize: 15,
+    letterSpacing: 2.5,
     color: colors.coralDark,
+  },
+  watermarkSubText: {
+    fontFamily: fonts.monoMedium,
+    fontSize: 11,
+    letterSpacing: 1.5,
+    color: colors.tealInk,
+  },
+  securityTopBand: {
+    backgroundColor: colors.coral,
+    marginHorizontal: -spacing.lg,
+    marginTop: -spacing.lg,
+    marginBottom: spacing.md,
+    paddingTop: spacing.base,
+    paddingBottom: spacing.xs,
+    overflow: 'hidden',
   },
   receiptHeader: {
     alignItems: 'center',
-    gap: 4,
-    marginBottom: spacing.sm,
+    gap: 3,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  headerLogoBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
   },
   receiptBrand: {
     fontFamily: fonts.extraBold,
-    fontSize: 18,
-    letterSpacing: 1.5,
-    color: colors.ink,
+    fontSize: 17,
+    letterSpacing: 1.8,
+    color: '#FFFFFF',
     marginTop: 2,
   },
   receiptSub: {
     fontFamily: fonts.semiBold,
-    fontSize: 11,
-    color: colors.muted,
-    letterSpacing: 0.8,
+    fontSize: 10,
+    color: 'rgba(255, 255, 255, 0.86)',
+    letterSpacing: 0.9,
   },
   statusBadge: {
     flexDirection: 'row',
@@ -719,24 +757,45 @@ const styles = StyleSheet.create({
     backgroundColor: '#E8F5E9',
     borderColor: '#2E7D32',
   },
-  actionsHint: {
-    color: 'rgba(255, 255, 255, 0.85)',
-    fontSize: 11,
-    textAlign: 'center',
+  actionsHintBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     marginTop: 2,
   },
+  actionsHint: {
+    flex: 1,
+    color: 'rgba(255, 255, 255, 0.92)',
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
   closeBtn: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    width: '100%',
+    minHeight: 46,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    marginTop: 2,
   },
   closeBtnText: {
-    fontFamily: fonts.semiBold,
-    fontSize: 13,
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
     color: '#FFFFFF',
-    textDecorationLine: 'underline',
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.78,
+    transform: [{ scale: 0.98 }],
   },
 });

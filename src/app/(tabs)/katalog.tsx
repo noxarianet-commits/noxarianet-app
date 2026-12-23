@@ -11,12 +11,12 @@ import {
 import { ActivityIndicator, TextInput } from 'react-native-paper';
 
 import type { Product } from '@/api/types';
-import { ProductCard } from '@/components/product/ProductCard';
+import { ProductArtwork } from '@/components/product/ProductArtwork';
 import { AppText } from '@/components/ui/AppText';
 import { Screen } from '@/components/ui/Screen';
 import { CatalogGridSkeleton } from '@/components/ui/Skeleton';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
-import { FilterChips, UnderlineTabs } from '@/components/ui/Tabs';
+import { FilterChips } from '@/components/ui/Tabs';
 import { TextField } from '@/components/ui/TextField';
 import { TopCurvedHeader } from '@/components/ui/TopCurvedHeader';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -28,8 +28,18 @@ import { cleanProductName, mergeProductRows } from '@/lib/products';
 import { colors, fonts, layout, radius, spacing } from '@/theme/tokens';
 
 const TYPE_TABS = [
-  { key: 'prepaid', label: 'Prepaid' },
-  { key: 'postpaid', label: 'Tagihan' },
+  {
+    key: 'prepaid',
+    label: 'Prepaid',
+    sub: 'Top Up & Produk',
+    icon: 'lightning-bolt-outline' as const,
+  },
+  {
+    key: 'postpaid',
+    label: 'Bayar Tagihan',
+    sub: 'BPJS, PLN & Pajak',
+    icon: 'receipt-text-outline' as const,
+  },
 ] as const;
 
 type CategoryGroup = {
@@ -47,6 +57,62 @@ function matchesCategory(
   return p === t || p.includes(t) || t.includes(p);
 }
 
+const INITIAL_CATEGORY_LIMIT = 8;
+
+function getCategoryIcon(
+  name: string,
+): React.ComponentProps<typeof MaterialCommunityIcons>['name'] {
+  const lower = name.toLowerCase();
+  if (lower.includes('game')) return 'gamepad-variant';
+  if (lower.includes('wallet') || lower.includes('dompet')) return 'wallet';
+  if (lower.includes('aplikasi') || lower.includes('premium')) return 'crown';
+  if (lower.includes('pln') || lower.includes('listrik') || lower.includes('token')) {
+    return 'lightning-bolt';
+  }
+  if (lower.includes('pulsa') || lower.includes('data') || lower.includes('paket')) {
+    return 'cellphone';
+  }
+  if (lower.includes('bpjs') || lower.includes('pajak') || lower.includes('tagihan')) {
+    return 'receipt-text';
+  }
+  return 'apps';
+}
+
+function ProductIconTile({
+  product,
+  onPress,
+}: {
+  product: Product;
+  onPress: () => void;
+}) {
+  const cleanName = cleanProductName(product.name);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={cleanName}
+      style={({ pressed }) => [styles.iconTile, pressed && styles.tilePressed]}
+    >
+      <View style={styles.iconTileBox}>
+        <ProductArtwork
+          product={product}
+          size={44}
+          cornerRadius={12}
+          fit="contain"
+        />
+      </View>
+      <AppText
+        variant="labelMedium"
+        numberOfLines={2}
+        ellipsizeMode="tail"
+        style={styles.iconTileName}
+      >
+        {cleanName}
+      </AppText>
+    </Pressable>
+  );
+}
+
 function CategorySection({
   group,
   onProductPress,
@@ -55,11 +121,34 @@ function CategorySection({
   onProductPress: (id: number | string) => void;
 }) {
   const cleanGroupName = cleanProductName(group.name);
+  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const hasMore = group.products.length > INITIAL_CATEGORY_LIMIT;
+  const visibleProducts =
+    expanded || !hasMore
+      ? group.products
+      : group.products.slice(0, INITIAL_CATEGORY_LIMIT);
 
   return (
-    <View style={styles.categorySection}>
-      <View style={styles.categorySectionHeader}>
+    <View style={styles.categoryCard}>
+      <Pressable
+        onPress={() => setCollapsed((prev) => !prev)}
+        accessibilityRole="button"
+        accessibilityLabel={`${cleanGroupName}, ${collapsed ? 'buka' : 'tutup'}`}
+        style={({ pressed }) => [
+          styles.categorySectionHeader,
+          pressed && styles.pressed,
+        ]}
+      >
         <View style={styles.categoryTitleWrap}>
+          <View style={styles.categoryHeaderIcon}>
+            <MaterialCommunityIcons
+              name={getCategoryIcon(cleanGroupName)}
+              size={18}
+              color={colors.coral}
+            />
+          </View>
           <AppText
             variant="titleMedium"
             style={styles.categoryTitleText}
@@ -69,25 +158,45 @@ function CategorySection({
           >
             {cleanGroupName}
           </AppText>
-          <View style={styles.categoryBadge}>
-            <AppText variant="labelSmall" color={colors.coralDark} style={styles.badgeText} numberOfLines={1}>
-              {group.products.length} PRODUK
-            </AppText>
-          </View>
         </View>
-      </View>
 
-      <View style={styles.groupGrid}>
-        {group.products.map((item) => (
-          <View key={`${item.vendor}-${item.id}`} style={styles.groupGridItem}>
-            <ProductCard
-              product={item}
-              serverCount={item.servers?.length}
-              onPress={() => onProductPress(item.id)}
-            />
+        <MaterialCommunityIcons
+          name={collapsed ? 'chevron-down' : 'chevron-up'}
+          size={20}
+          color={colors.mutedStrong}
+        />
+      </Pressable>
+
+      {!collapsed ? (
+        <>
+          <View style={styles.iconGrid}>
+            {visibleProducts.map((item) => (
+              <View key={`${item.vendor}-${item.id}`} style={styles.iconGridItem}>
+                <ProductIconTile
+                  product={item}
+                  onPress={() => onProductPress(item.id)}
+                />
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+
+          {hasMore ? (
+            <Pressable
+              onPress={() => setExpanded((prev) => !prev)}
+              hitSlop={8}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.showMoreBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <AppText style={styles.showMoreText}>
+                {expanded ? 'Tampilkan lebih sedikit' : 'Tampilkan lebih banyak'}
+              </AppText>
+            </Pressable>
+          ) : null}
+        </>
+      ) : null}
     </View>
   );
 }
@@ -227,15 +336,15 @@ export default function CatalogScreen() {
     return groups;
   }, [isGroupedView, type, homeQuery.data, products]);
 
-  const productPairs = useMemo(() => {
-    const pairs: Product[][] = [];
-    for (let i = 0; i < searchFilteredProducts.length; i += 2) {
-      pairs.push(searchFilteredProducts.slice(i, i + 2));
+  const productRows = useMemo(() => {
+    const rows: Product[][] = [];
+    for (let i = 0; i < searchFilteredProducts.length; i += 4) {
+      rows.push(searchFilteredProducts.slice(i, i + 4));
     }
-    return pairs;
+    return rows;
   }, [searchFilteredProducts]);
 
-  const listData = isGroupedView ? groupedCategories : productPairs;
+  const listData = isGroupedView ? groupedCategories : productRows;
 
   const renderItem = ({ item }: { item: CategoryGroup | Product[] }) => {
     if (isGroupedView) {
@@ -254,14 +363,13 @@ export default function CatalogScreen() {
       );
     }
 
-    const pair = item as Product[];
+    const row = item as Product[];
     return (
       <View style={styles.gridRow}>
-        {pair.map((product) => (
-          <View key={`${product.vendor}-${product.id}`} style={styles.gridItem}>
-            <ProductCard
+        {row.map((product) => (
+          <View key={`${product.vendor}-${product.id}`} style={styles.iconGridItem}>
+            <ProductIconTile
               product={product}
-              serverCount={product.servers?.length}
               onPress={() =>
                 router.push({
                   pathname: '/produk/[id]',
@@ -330,9 +438,10 @@ export default function CatalogScreen() {
     <RefreshControl
       refreshing={productsQuery.isRefetching && !productsQuery.isFetchingNextPage}
       onRefresh={() => void productsQuery.refetch()}
-      colors={[colors.coralDark]}
-      tintColor={colors.coralDark}
-      progressBackgroundColor={colors.surface}
+      colors={[colors.coral, colors.teal, colors.gold]}
+      tintColor={colors.coral}
+      progressBackgroundColor="#FFFFFF"
+      progressViewOffset={8}
     />
   );
 
@@ -342,6 +451,14 @@ export default function CatalogScreen() {
       safeStyle={{ backgroundColor: colors.coral }}
       style={styles.screenBody}
     >
+      <TopCurvedHeader
+        title={selectedCategory !== 'ALL' ? selectedCategory : 'Katalog'}
+        badge={selectedCategory !== 'ALL' ? `${displayedProducts.length} Produk` : totalCatalogCount}
+        curved
+        watermarkIcon="storefront-outline"
+      />
+
+      <View style={styles.curvedSheet}>
       <FlatList
         key="catalog-list"
         data={listData as any}
@@ -360,18 +477,75 @@ export default function CatalogScreen() {
         refreshControl={refreshControl}
         ListHeaderComponent={
           <View style={styles.headerBlock}>
-            <TopCurvedHeader
-              title={selectedCategory !== 'ALL' ? selectedCategory : 'Katalog'}
-              badge={selectedCategory !== 'ALL' ? `${displayedProducts.length} Produk` : totalCatalogCount}
-            />
-
             <View style={styles.fixedHeader}>
-              <UnderlineTabs
-                items={billsEnabled ? TYPE_TABS : TYPE_TABS.slice(0, 1)}
-                value={type}
-                onChange={setType}
-                style={styles.typeTabs}
-              />
+              {billsEnabled ? (
+                <View style={styles.typeSwitcher}>
+                  {TYPE_TABS.map((tab) => {
+                    const active = type === tab.key;
+                    const isBill = tab.key === 'postpaid';
+                    return (
+                      <Pressable
+                        key={tab.key}
+                        onPress={() => setType(tab.key)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
+                        style={({ pressed }) => [
+                          styles.typePill,
+                          active
+                            ? isBill
+                              ? styles.typePillActiveTeal
+                              : styles.typePillActive
+                            : styles.typePillIdle,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.typePillIcon,
+                            active
+                              ? styles.typePillIconActive
+                              : isBill
+                                ? styles.typePillIconTeal
+                                : styles.typePillIconIdle,
+                          ]}
+                        >
+                          <MaterialCommunityIcons
+                            name={tab.icon}
+                            size={18}
+                            color={
+                              active
+                                ? '#FFFFFF'
+                                : isBill
+                                  ? '#00897B'
+                                  : colors.coral
+                            }
+                          />
+                        </View>
+                        <View style={styles.typePillCopy}>
+                          <AppText
+                            style={[
+                              styles.typePillLabel,
+                              active && styles.typePillLabelActive,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {tab.label}
+                          </AppText>
+                          <AppText
+                            style={[
+                              styles.typePillSub,
+                              active && styles.typePillSubActive,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {tab.sub}
+                          </AppText>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
 
               <View style={styles.searchWrap}>
                 <TextField
@@ -437,6 +611,7 @@ export default function CatalogScreen() {
           !isGroupedView ? footerComponent : undefined
         }
       />
+      </View>
     </Screen>
   );
 }
@@ -444,7 +619,16 @@ export default function CatalogScreen() {
 const styles = StyleSheet.create({
   screenBody: {
     flex: 1,
+    backgroundColor: colors.coral,
+  },
+  curvedSheet: {
+    flex: 1,
     backgroundColor: colors.paper,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    marginTop: -14,
+    overflow: 'hidden',
+    zIndex: 20,
   },
   headerBlock: {
     backgroundColor: colors.paper,
@@ -452,7 +636,7 @@ const styles = StyleSheet.create({
   },
   fixedHeader: {
     paddingHorizontal: layout.screenPadding,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
     paddingBottom: 2,
     backgroundColor: colors.paper,
   },
@@ -466,19 +650,88 @@ const styles = StyleSheet.create({
   },
   gridRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     paddingHorizontal: layout.screenPadding,
-    marginBottom: spacing.sm,
-  },
-  gridItem: {
-    width: '48.5%',
+    marginBottom: spacing.md,
   },
   emptyWrapper: {
     paddingHorizontal: layout.screenPadding,
     paddingTop: spacing.md,
   },
-  typeTabs: {
-    marginBottom: spacing.sm,
+  typeSwitcher: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginBottom: spacing.sm + 2,
+  },
+  typePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.md + 2,
+    borderWidth: 1.2,
+  },
+  typePillActive: {
+    backgroundColor: colors.coral,
+    borderColor: colors.coralDark,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  typePillActiveTeal: {
+    backgroundColor: '#00897B',
+    borderColor: '#00695C',
+    shadowColor: '#00695C',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  typePillIdle: {
+    backgroundColor: '#FFFFFF',
+    borderColor: colors.line,
+  },
+  typePillIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  typePillIconActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  typePillIconIdle: {
+    backgroundColor: colors.coralSoft,
+  },
+  typePillIconTeal: {
+    backgroundColor: '#E6F8F5',
+  },
+  typePillCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  typePillLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.ink,
+  },
+  typePillLabelActive: {
+    color: '#FFFFFF',
+  },
+  typePillSub: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    lineHeight: 14,
+    color: colors.muted,
+  },
+  typePillSubActive: {
+    color: 'rgba(255, 255, 255, 0.85)',
   },
   searchWrap: {
     marginBottom: spacing.sm,
@@ -500,15 +753,30 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
-  categorySection: {
-    marginBottom: spacing.lg,
+  tilePressed: {
+    opacity: 0.76,
+    transform: [{ scale: 0.94 }],
+  },
+  categoryCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md + 2,
+    marginBottom: spacing.md,
+    shadowColor: colors.coralDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   categorySectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-    paddingHorizontal: 1,
+    marginBottom: spacing.md,
+    paddingHorizontal: 2,
   },
   categoryTitleWrap: {
     flexDirection: 'row',
@@ -517,6 +785,15 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  categoryHeaderIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: colors.coralSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   categoryTitleText: {
     fontFamily: fonts.bold,
     fontSize: 15.5,
@@ -524,26 +801,52 @@ const styles = StyleSheet.create({
     color: colors.ink,
     flexShrink: 1,
   },
-  categoryBadge: {
-    backgroundColor: colors.coralSoft,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    flexShrink: 0,
-  },
-  badgeText: {
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 0.5,
-  },
-  groupGrid: {
+  iconGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: spacing.sm,
+    alignItems: 'flex-start',
+    rowGap: spacing.md,
   },
-  groupGridItem: {
-    width: '48.5%',
+  iconGridItem: {
+    width: '25%',
+    paddingHorizontal: 3,
+    alignItems: 'center',
+  },
+  iconTile: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 6,
+  },
+  iconTileBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#F8F7FC',
+    borderWidth: 1,
+    borderColor: '#EFEBF8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  iconTileName: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 15,
+    textAlign: 'center',
+    color: colors.ink,
+    minHeight: 30,
+  },
+  showMoreBtn: {
+    alignSelf: 'center',
+    marginTop: spacing.md,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+  },
+  showMoreText: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    color: colors.coralDark,
   },
   footer: {
     paddingVertical: spacing.lg,

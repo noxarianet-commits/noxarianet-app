@@ -1,15 +1,14 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { TextInput } from 'react-native-paper';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { AppText } from '@/components/ui/AppText';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/Buttons';
 import { InfoBanner } from '@/components/ui/InfoBanner';
 import { TextField } from '@/components/ui/TextField';
-import { useAuth } from '@/auth/AuthProvider';
 import { getErrorMessage } from '@/lib/errors';
 import {
   clearPendingRegistration,
@@ -17,7 +16,7 @@ import {
   type PendingRegistration,
 } from '@/lib/storage';
 import { hasErrors, validateLogin, type FieldErrors } from '@/lib/validation';
-import { colors, fonts, radius, spacing } from '@/theme/tokens';
+import { colors, fonts, spacing } from '@/theme/tokens';
 
 export default function LoginScreen() {
   const { signIn, notice, clearNotice } = useAuth();
@@ -62,11 +61,10 @@ export default function LoginScreen() {
 
   return (
     <AuthShell
-      eyebrow="Selamat datang kembali"
-      title="Masuk ke Akun"
-      description="Kelola pesanan, saldo, dan pembelian produk digitalmu dalam satu tempat."
+      title="Masuk"
+      description="Masuk menggunakan email dan kata sandi akun Noxarianet kamu."
       footer={
-        <View style={styles.footerGlassCard}>
+        <View style={styles.footerRow}>
           <AppText variant="bodyMedium" color={colors.muted}>
             Belum memiliki akun?
           </AppText>
@@ -75,244 +73,151 @@ export default function LoginScreen() {
               clearNotice();
               router.push('/register');
             }}
-            style={({ pressed }) => [styles.registerBtn, pressed && styles.pressed]}
+            hitSlop={8}
+            style={({ pressed }) => [pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel="Daftar akun baru"
           >
-            <AppText variant="labelLarge" style={styles.registerText}>
-              Daftar Sekarang
+            <AppText variant="labelLarge" style={styles.linkText}>
+              Daftar
             </AppText>
-            <MaterialCommunityIcons name="arrow-right" size={16} color={colors.coral} />
           </Pressable>
         </View>
       }
     >
-      {/* Floating Frosted Glass Form Card */}
-      <View style={styles.glassFormCard}>
-        <View style={styles.formHeader}>
-          <View style={styles.formHeaderBadge}>
-            <MaterialCommunityIcons name="lock-outline" size={18} color={colors.coral} />
-          </View>
-          <View style={styles.formHeaderTextWrap}>
-            <AppText variant="titleMedium" style={styles.formTitle}>
-              Autentikasi Akun
-            </AppText>
-            <AppText variant="bodySmall" color={colors.muted}>
-              Masukkan email & kata sandi terdaftar
-            </AppText>
-          </View>
-        </View>
+      {pending ? (
+        <InfoBanner
+          tone="info"
+          title="Verifikasi email belum selesai"
+          message={`Kode verifikasi telah dikirim ke ${pending.maskedEmail}.`}
+          action={
+            <SecondaryButton
+              fullWidth={false}
+              onPress={() =>
+                router.push({
+                  pathname: '/verify',
+                  params: {
+                    email: pending.email,
+                    masked: pending.maskedEmail,
+                  },
+                })
+              }
+            >
+              Lanjutkan verifikasi
+            </SecondaryButton>
+          }
+        />
+      ) : null}
 
-        {pending ? (
-          <InfoBanner
-            tone="info"
-            title="Verifikasi email belum selesai"
-            message={`Kode verifikasi telah dikirim ke ${pending.maskedEmail}.`}
-            action={
-              <SecondaryButton
-                fullWidth={false}
-                onPress={() =>
-                  router.push({
-                    pathname: '/verify',
-                    params: {
-                      email: pending.email,
-                      masked: pending.maskedEmail,
-                    },
-                  })
-                }
-              >
-                Lanjutkan verifikasi
-              </SecondaryButton>
-            }
-          />
-        ) : null}
+      {notice && !formError ? (
+        <InfoBanner
+          tone="warning"
+          title="Sesi berakhir"
+          message={notice}
+        />
+      ) : null}
 
-        {notice && !formError ? (
-          <InfoBanner
-            tone="warning"
-            title="Sesi berakhir"
-            message={notice}
-          />
-        ) : null}
+      {formError ? (
+        <InfoBanner
+          tone="danger"
+          title="Gagal masuk"
+          message={formError}
+        />
+      ) : null}
 
-        {formError ? (
-          <InfoBanner
-            tone="danger"
-            title="Gagal Masuk"
-            message={formError}
-          />
-        ) : null}
+      <View style={styles.fields}>
+        <TextField
+          label="Email"
+          value={email}
+          onChangeText={(value) => {
+            setEmail(value);
+            if (errors.email) setErrors((current) => ({ ...current, email: '' }));
+            if (notice) clearNotice();
+          }}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
+          autoCorrect={false}
+          errorText={errors.email}
+          left={<TextInput.Icon icon="email-outline" color={colors.muted} />}
+        />
 
-        <View style={styles.inputsGroup}>
-          <TextField
-            label="Alamat Email"
-            value={email}
-            onChangeText={(value) => {
-              setEmail(value);
-              if (errors.email) setErrors((current) => ({ ...current, email: '' }));
-              if (notice) clearNotice();
-            }}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            textContentType="emailAddress"
-            autoCorrect={false}
-            errorText={errors.email}
-            left={<TextInput.Icon icon="email-outline" color={colors.coral} />}
-            style={styles.glassInput}
-          />
-
-          <TextField
-            label="Kata Sandi"
-            value={password}
-            onChangeText={(value) => {
-              setPassword(value);
-              if (errors.password) setErrors((current) => ({ ...current, password: '' }));
-            }}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-            autoComplete="password"
-            textContentType="password"
-            errorText={errors.password}
-            left={<TextInput.Icon icon="lock-outline" color={colors.coral} />}
-            right={
-              <TextInput.Icon
-                icon={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                color={colors.muted}
-                forceTextInputFocus={false}
-                onPress={() => setShowPassword((current) => !current)}
-                accessibilityLabel={
-                  showPassword ? 'Sembunyikan password' : 'Tampilkan password'
-                }
-              />
-            }
-            onSubmitEditing={() => void handleSubmit()}
-            returnKeyType="go"
-            style={styles.glassInput}
-          />
-        </View>
-
-        <View style={styles.forgotRow}>
-          <Pressable
-            onPress={() => router.push('/forgot-password')}
-            style={({ pressed }) => [styles.forgotPressable, pressed && styles.pressed]}
-            accessibilityRole="button"
-          >
-            <MaterialCommunityIcons name="key-outline" size={14} color={colors.coral} />
-            <AppText variant="labelMedium" color={colors.coral} style={styles.forgotText}>
-              Lupa kata sandi?
-            </AppText>
-          </Pressable>
-        </View>
-
-        <PrimaryButton
-          onPress={() => void handleSubmit()}
-          loading={loading}
-          disabled={loading}
-          style={styles.submitButton}
-        >
-          Masuk Sekarang
-        </PrimaryButton>
+        <TextField
+          label="Kata sandi"
+          value={password}
+          onChangeText={(value) => {
+            setPassword(value);
+            if (errors.password) setErrors((current) => ({ ...current, password: '' }));
+          }}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoComplete="password"
+          textContentType="password"
+          errorText={errors.password}
+          left={<TextInput.Icon icon="lock-outline" color={colors.muted} />}
+          right={
+            <TextInput.Icon
+              icon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+              color={colors.muted}
+              forceTextInputFocus={false}
+              onPress={() => setShowPassword((current) => !current)}
+              accessibilityLabel={
+                showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
+              }
+            />
+          }
+          onSubmitEditing={() => void handleSubmit()}
+          returnKeyType="go"
+        />
       </View>
+
+      <View style={styles.forgotRow}>
+        <Pressable
+          onPress={() => router.push('/forgot-password')}
+          hitSlop={8}
+          style={({ pressed }) => [pressed && styles.pressed]}
+          accessibilityRole="button"
+        >
+          <AppText variant="labelMedium" style={styles.linkText}>
+            Lupa kata sandi?
+          </AppText>
+        </Pressable>
+      </View>
+
+      <PrimaryButton
+        onPress={() => void handleSubmit()}
+        loading={loading}
+        disabled={loading}
+        style={styles.submitButton}
+      >
+        Masuk
+      </PrimaryButton>
     </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  glassFormCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.98)',
-    padding: spacing.xl,
-    gap: spacing.base,
-    shadowColor: colors.coral,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.07,
-    shadowRadius: 20,
-    elevation: 4,
-  },
-  formHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(231, 226, 241, 0.7)',
-    marginBottom: spacing.xs,
-  },
-  formHeaderBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.pill,
-    backgroundColor: colors.coralSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  formHeaderTextWrap: {
-    flex: 1,
-    gap: 1,
-  },
-  formTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  inputsGroup: {
+  fields: {
     gap: spacing.md,
-  },
-  glassInput: {
-    backgroundColor: 'rgba(248, 247, 252, 0.85)',
   },
   forgotRow: {
     alignItems: 'flex-end',
-    marginTop: -spacing.xs,
-  },
-  forgotPressable: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-  },
-  forgotText: {
-    fontFamily: fonts.semiBold,
   },
   submitButton: {
     marginTop: spacing.xs,
-    borderRadius: radius.pill,
-    elevation: 2,
   },
-  footerGlassCard: {
+  footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
-    flexWrap: 'wrap',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255, 255, 255, 0.82)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.95)',
-    shadowColor: colors.coral,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 1,
+    gap: 6,
   },
-  registerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 2,
-  },
-  registerText: {
+  linkText: {
     fontFamily: fonts.bold,
-    color: colors.coral,
+    color: colors.coralDark,
   },
   pressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.98 }],
+    opacity: 0.7,
   },
 });
